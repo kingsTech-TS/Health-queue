@@ -12,6 +12,7 @@ import {
   Clock, ShieldAlert, KeyRound, ReceiptText
 } from "lucide-react";
 import { StatusBadge, Button } from "@/components/ui/shared";
+import { NotificationBell } from "@/components/layout/NotificationBell";
 
 interface NavItem {
   label: string;
@@ -197,6 +198,8 @@ export function Header({ title }: { title: string }) {
         </button>
 
         <p className="flex-1 text-sm font-semibold text-slate-800 truncate">{title}</p>
+
+        {user && <NotificationBell />}
 
         {user && (
           <div className="relative">

@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { AuthenticatedLayout } from "@/components/layout/AppLayout";
-import { QueueTimingPanel, getQueueTiming } from "@/components/queue/QueueTiming";
+import { QueueTimingPanel, getQueueTiming, type QueueTimingInput } from "@/components/queue/QueueTiming";
 import { apiRequest } from "@/lib/utils";
 import { StatusBadge, ErrorState, TableSkeleton, PageHeader, Button } from "@/components/ui/shared";
 import { toast } from "sonner";
 
-interface QueueStatus {
+interface QueueStatus extends QueueTimingInput {
   session_id?: string;
   queue_type?: string;
   title?: string;

@@ -9,6 +9,11 @@ export interface QueueTimingInput {
   time_per_student_minutes?: number | null;
   already_joined?: boolean;
   my_position?: number | null;
+  // Backend estimate from learned service times. When not joined it's the
+  // call time the student would get if they joined now.
+  estimated_call_time?: string | null;
+  estimated_wait_minutes?: number | null;
+  estimate_source?: "learned_hourly" | "learned" | "configured" | string | null;
 }
 
 type Phase = "upcoming" | "open" | "closed" | "unknown";
@@ -32,11 +37,25 @@ export function getQueueTiming(status: QueueTimingInput, now = new Date()) {
       ? Math.max(0, status.my_position - 1)
       : null;
 
+  const serverEstimate = parseServerDate(status.estimated_call_time);
+  const learned = Boolean(
+    serverEstimate && status.estimate_source?.startsWith("learned"),
+  );
+
   let expectedAt: Date | null = null;
-  let arriveBy: Date | null = null;
-  if (ahead != null && start && perStudent > 0) {
+  let waitMinutes: number | null = null;
+  if (ahead != null && serverEstimate) {
+    expectedAt = serverEstimate;
+    waitMinutes = status.estimated_wait_minutes ?? null;
+  } else if (ahead != null && start && perStudent > 0) {
+    // Fallback for older API responses without an estimate.
     const base = now > start ? now : start;
     expectedAt = new Date(base.getTime() + ahead * perStudent * 60_000);
+    waitMinutes = ahead * perStudent;
+  }
+
+  let arriveBy: Date | null = null;
+  if (expectedAt && start) {
     const early = new Date(expectedAt.getTime() - ARRIVE_EARLY_MINUTES * 60_000);
     arriveBy = early < start ? start : early < now ? now : early;
   }
@@ -48,7 +67,10 @@ export function getQueueTiming(status: QueueTimingInput, now = new Date()) {
     ahead,
     expectedAt,
     arriveBy,
-    waitMinutes: ahead != null ? ahead * perStudent : null,
+    waitMinutes,
+    learned,
+    // Not joined yet: when they'd be called if they joined now.
+    ifJoinedNowAt: ahead == null ? serverEstimate : null,
     pastClosing: Boolean(expectedAt && end && expectedAt >= end),
   };
 }
@@ -113,7 +135,10 @@ export function QueueTimingPanel({
                 {timing.ahead != null && timing.ahead > 0 && (
                   <> ({timing.ahead} student{timing.ahead === 1 ? "" : "s"} ahead, ~{timing.waitMinutes} min)</>
                 )}
-                . Times are estimates and may change.
+                .{" "}
+                {timing.learned
+                  ? "Estimated from how long recent students actually took."
+                  : "Times are estimates and may change."}
               </p>
               {timing.pastClosing && (
                 <p className="mt-1 text-xs font-medium text-red-700">
@@ -124,6 +149,19 @@ export function QueueTimingPanel({
             </div>
           </div>
         </div>
+      )}
+
+      {timing.ifJoinedNowAt && phase !== "closed" && (
+        <p className="flex items-center gap-1.5 text-xs text-slate-500">
+          <Clock size={12} className="shrink-0" />
+          If you join now, you&apos;d be called around{" "}
+          <span className="font-semibold text-slate-700">
+            {sameDay(timing.ifJoinedNowAt, new Date())
+              ? ""
+              : `${dayLabel(timing.ifJoinedNowAt)}, `}
+            {formatTime(timing.ifJoinedNowAt)}
+          </span>
+        </p>
       )}
     </div>
   );

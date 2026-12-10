@@ -266,7 +266,7 @@ export default function RegistrationPeriodsPage() {
               />
             </FormField>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <FormField label="Start Date" required>
                 <Input
                   type="date"
@@ -286,7 +286,7 @@ export default function RegistrationPeriodsPage() {
               </FormField>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <FormField label="Daily Start Time" required>
                 <Input
                   type="time"

@@ -18,18 +18,17 @@ import {
 import {
   CheckCircle2,
   FileImage,
-  FileText,
   RefreshCw,
   Search,
   XCircle,
   Sparkles,
   AlertTriangle,
   HelpCircle,
-  ExternalLink,
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
+import { ReceiptPreview } from "@/components/admin/ReceiptPreview";
 
 type FilterTab =
   | "pending"
@@ -88,60 +87,6 @@ interface ReviewQueueResponse {
     suspicious: PaymentRecord[];
     manual_review: PaymentRecord[];
   };
-}
-
-function ReceiptPreview({ url }: { url: string }) {
-  const [failed, setFailed] = useState(false);
-  const isPdf = /\.pdf(?:$|[?#])/i.test(url);
-
-  if (isPdf) {
-    return (
-      <iframe
-        src={url}
-        title="Student payment receipt"
-        className="h-[520px] w-full rounded-lg border border-slate-200 bg-white"
-      />
-    );
-  }
-
-  if (failed) {
-    return (
-      <div className="flex h-64 flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 text-center">
-        <FileText size={32} className="mb-2 text-slate-400" />
-        <p className="text-sm font-medium text-slate-700">Receipt preview unavailable</p>
-        <p className="mt-1 text-xs text-slate-500">The uploaded file could not be displayed in the browser.</p>
-        <a
-          href={url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 hover:underline"
-        >
-          Open in new tab <ExternalLink size={12} />
-        </a>
-      </div>
-    );
-  }
-
-  return (
-    <div className="relative">
-      <img
-        src={url}
-        alt="Student payment receipt"
-        onError={() => setFailed(true)}
-        className="max-h-[520px] w-full rounded-lg border border-slate-200 bg-white object-contain"
-      />
-      <div className="mt-2 text-right">
-        <a
-          href={url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-emerald-700 hover:underline"
-        >
-          View full size <ExternalLink size={12} />
-        </a>
-      </div>
-    </div>
-  );
 }
 
 function AiDecisionBadge({ review }: { review?: PaymentAiReview | null }) {
@@ -214,6 +159,7 @@ export default function AdminPaymentsPage() {
   // Single review modal
   const [selected, setSelected] = useState<PaymentRecord | null>(null);
   const [processing, setProcessing] = useState<"confirm" | "reject" | null>(null);
+  const [showRejectForm, setShowRejectForm] = useState(false);
   const [rejectionRemark, setRejectionRemark] = useState("");
 
   const load = async () => {
@@ -397,10 +343,22 @@ export default function AdminPaymentsPage() {
   };
 
   // Single review actions
+  const openReview = (payment: PaymentRecord) => {
+    setSelected(payment);
+    setShowRejectForm(false);
+    setRejectionRemark("");
+  };
+
+  const resetReview = () => {
+    setSelected(null);
+    setShowRejectForm(false);
+    setRejectionRemark("");
+  };
+
+  // Don't let the admin dismiss the modal mid-request.
   const closeReview = () => {
     if (processing) return;
-    setSelected(null);
-    setRejectionRemark("");
+    resetReview();
   };
 
   const confirmSinglePayment = async () => {
@@ -409,7 +367,7 @@ export default function AdminPaymentsPage() {
       setProcessing("confirm");
       await apiRequest(`/api/admin/confirm-payment/${selected.id}`, { method: "POST" });
       toast.success("Payment confirmed successfully.");
-      closeReview();
+      resetReview();
       await load();
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to confirm payment");
@@ -428,7 +386,7 @@ export default function AdminPaymentsPage() {
         body: JSON.stringify({ remark: rejectionRemark.trim() }),
       });
       toast.success("Payment receipt rejected.");
-      closeReview();
+      resetReview();
       await load();
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to reject payment");
@@ -710,7 +668,7 @@ export default function AdminPaymentsPage() {
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() => setSelected(payment)}
+                          onClick={() => openReview(payment)}
                         >
                           <FileImage size={14} className="mr-1" /> Review
                         </Button>
@@ -729,7 +687,7 @@ export default function AdminPaymentsPage() {
         open={!!selected}
         onClose={closeReview}
         title="Review Student Payment Receipt"
-        size="lg"
+        size="xl"
       >
         {selected && (
           <div className="space-y-5">
@@ -739,6 +697,18 @@ export default function AdminPaymentsPage() {
               <Detail label="Faculty" value={selected.faculty || "—"} />
               <Detail label="Department" value={selected.department || "—"} />
               <Detail label="Matric / Reg No." value={selected.registration_number || "—"} />
+            </div>
+
+            {/* Receipt Preview */}
+            <div>
+              <p className="mb-2 text-sm font-semibold text-slate-800">Uploaded Receipt Document</p>
+              {selected.payment_receipt_url ? (
+                <ReceiptPreview url={selected.payment_receipt_url} />
+              ) : (
+                <p className="rounded-lg bg-slate-50 p-4 text-sm text-slate-500">
+                  No receipt was uploaded.
+                </p>
+              )}
             </div>
 
             {/* AI Advisory Panel */}
@@ -842,18 +812,6 @@ export default function AdminPaymentsPage() {
               )}
             </div>
 
-            {/* Receipt Preview */}
-            <div>
-              <p className="mb-2 text-sm font-semibold text-slate-800">Uploaded Receipt Document</p>
-              {selected.payment_receipt_url ? (
-                <ReceiptPreview url={selected.payment_receipt_url} />
-              ) : (
-                <p className="rounded-lg bg-slate-50 p-4 text-sm text-slate-500">
-                  No receipt was uploaded.
-                </p>
-              )}
-            </div>
-
             {/* Status alerts */}
             {selected.payment_rejected && selected.payment_rejection_remark && (
               <div className="rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700">
@@ -867,8 +825,8 @@ export default function AdminPaymentsPage() {
               <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
                 <Button
                   variant="danger"
-                  onClick={() => setProcessing("reject")}
-                  disabled={!!processing}
+                  onClick={() => setShowRejectForm(true)}
+                  disabled={!!processing || showRejectForm}
                 >
                   <XCircle size={15} className="mr-1" /> Reject receipt
                 </Button>
@@ -883,7 +841,7 @@ export default function AdminPaymentsPage() {
             )}
 
             {/* Rejection input form */}
-            {processing === "reject" && (
+            {showRejectForm && (
               <form
                 onSubmit={rejectSinglePayment}
                 className="space-y-3 rounded-lg border border-red-100 bg-red-50 p-4"
@@ -900,7 +858,8 @@ export default function AdminPaymentsPage() {
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => setProcessing(null)}
+                    onClick={() => setShowRejectForm(false)}
+                    disabled={processing === "reject"}
                   >
                     Cancel
                   </Button>

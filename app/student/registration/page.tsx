@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AuthenticatedLayout } from "@/components/layout/AppLayout";
-import { QueueTimingPanel } from "@/components/queue/QueueTiming";
+import { QueueTimingPanel, type QueueTimingInput } from "@/components/queue/QueueTiming";
 import { apiRequest } from "@/lib/utils";
 import {
   Button,
@@ -23,8 +23,10 @@ import {
   ExternalLink,
   FileText,
   Lock,
+  Plus,
   RefreshCw,
   Upload,
+  X,
   XCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -1375,7 +1377,7 @@ function LabFormStep({
   );
 }
 
-interface OnboardingQueueStatus {
+interface OnboardingQueueStatus extends QueueTimingInput {
   session_id?: string;
   is_eligible?: boolean;
   already_joined?: boolean;
@@ -1498,7 +1500,7 @@ function QueueStep({
           </div>
           {status.already_joined && <p className="rounded-lg bg-emerald-50 p-3 text-center text-sm font-semibold text-emerald-700">Your queue number: #{String(status.my_queue_number ?? 0).padStart(3, "0")} {ahead != null ? `• ${ahead} ahead` : ""}</p>}
           <div className="max-h-56 overflow-y-auto rounded-lg border border-slate-200">
-            {entries.length === 0 ? <p className="p-4 text-center text-sm text-slate-400">No students have joined yet.</p> : entries.map((entry) => <div key={entry.id} className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5 text-sm last:border-0"><span className="font-mono font-semibold">#{String(entry.queue_number ?? 0).padStart(3, "0")}</span><span className="text-slate-600">{entry.student_name || "Student"}</span><StatusBadge variant={entry.status === "called" ? "warning" : entry.status === "completed" ? "success" : "pending"}>{entry.status || "waiting"}</StatusBadge></div>)}
+            {entries.length === 0 ? <p className="p-4 text-center text-sm text-slate-400">No students have joined yet.</p> : entries.map((entry) => <div key={entry.id} className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5 text-sm last:border-0"><span className="font-mono font-semibold">#{String(entry.queue_number ?? 0).padStart(3, "0")}</span><span className={entry.queue_number === status.my_queue_number ? "font-semibold text-emerald-700" : "text-slate-400"}>{entry.queue_number === status.my_queue_number ? "You" : "Student"}</span><StatusBadge variant={entry.status === "called" ? "warning" : entry.status === "completed" ? "success" : "pending"}>{entry.status || "waiting"}</StatusBadge></div>)}
           </div>
           {status.is_eligible && !status.already_joined && <Button onClick={join} loading={joining} className="w-full">Join Queue</Button>}
         </>
@@ -1507,6 +1509,103 @@ function QueueStep({
     </StepCard>
   );
 }
+
+function ListInput({
+  values,
+  onChange,
+  placeholder,
+  addLabel,
+}: {
+  values: string[];
+  onChange: (values: string[]) => void;
+  placeholder: string;
+  addLabel: string;
+}) {
+  const rowRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const focusIndex = useRef<number | null>(null);
+
+  // Focus a newly added row once it has rendered.
+  useEffect(() => {
+    if (focusIndex.current == null) return;
+    rowRefs.current[focusIndex.current]?.focus();
+    focusIndex.current = null;
+  }, [values.length]);
+
+  const update = (index: number, value: string) =>
+    onChange(values.map((v, i) => (i === index ? value : v)));
+
+  const add = () => {
+    focusIndex.current = values.length;
+    onChange([...values, ""]);
+  };
+
+  const remove = (index: number) => {
+    const next = values.filter((_, i) => i !== index);
+    onChange(next.length ? next : [""]);
+  };
+
+  return (
+    <div className="space-y-2">
+      {values.map((value, index) => (
+        <div key={index} className="flex items-center gap-2">
+          <span className="w-5 shrink-0 text-right text-xs font-medium text-slate-400">
+            {index + 1}.
+          </span>
+          <Input
+            ref={(el) => {
+              rowRefs.current[index] = el;
+            }}
+            value={value}
+            onChange={(e) => update(index, e.target.value)}
+            onKeyDown={(e) => {
+              // Enter on the last filled row starts a new one instead of submitting.
+              if (e.key === "Enter") {
+                e.preventDefault();
+                if (index === values.length - 1 && value.trim()) add();
+              }
+            }}
+            placeholder={placeholder}
+          />
+          <button
+            type="button"
+            onClick={() => remove(index)}
+            disabled={values.length === 1 && !value}
+            aria-label={`Remove entry ${index + 1}`}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-red-50 hover:text-red-600 disabled:pointer-events-none disabled:opacity-30"
+          >
+            <X size={16} />
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        onClick={add}
+        disabled={!values[values.length - 1]?.trim()}
+        className="ml-7 inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-emerald-700 transition hover:bg-emerald-50 disabled:pointer-events-none disabled:opacity-40"
+      >
+        <Plus size={14} /> {addLabel}
+      </button>
+    </div>
+  );
+}
+
+type HistoryKey =
+  | "medical_illness_history"
+  | "previous_surgeries"
+  | "previous_hospital_admissions"
+  | "reasons_for_admission";
+
+const HISTORY_FIELDS: {
+  key: HistoryKey;
+  label: string;
+  placeholder: string;
+  addLabel: string;
+}[] = [
+  { key: "medical_illness_history", label: "Previous Illnesses", placeholder: "e.g. Malaria", addLabel: "Add another illness" },
+  { key: "previous_surgeries", label: "Previous Surgeries", placeholder: "e.g. Appendectomy (2019)", addLabel: "Add another surgery" },
+  { key: "previous_hospital_admissions", label: "Previous Hospital Admissions", placeholder: "e.g. General Hospital, Ado-Ekiti (2021)", addLabel: "Add another admission" },
+  { key: "reasons_for_admission", label: "Reasons for Admission", placeholder: "e.g. Severe malaria", addLabel: "Add another reason" },
+];
 
 function MedicalQuestionnaireStep({
   basicInfo,
@@ -1540,10 +1639,6 @@ function MedicalQuestionnaireStep({
     occupation_of_parent_guardian: "",
     faculty: basicInfo.faculty,
     department: basicInfo.department,
-    medical_illness_history: "",
-    previous_surgeries: "",
-    previous_hospital_admissions: "",
-    reasons_for_admission: "",
     tuberculosis: "no",
     diabetes: "no",
     epilepsy: "no",
@@ -1557,28 +1652,31 @@ function MedicalQuestionnaireStep({
     current_medications: "",
     family_medical_history: "",
   });
+  const [history, setHistory] = useState<Record<HistoryKey, string[]>>({
+    medical_illness_history: [""],
+    previous_surgeries: [""],
+    previous_hospital_admissions: [""],
+    reasons_for_admission: [""],
+  });
   const [saving, setSaving] = useState(false);
   const set = (key: string, value: string) =>
     setForm((current) => ({ ...current, [key]: value }));
   const save = async () => {
     setSaving(true);
     try {
-      const lists = (value: string) =>
-        value
-          .split(",")
-          .map((item) => item.trim())
-          .filter(Boolean);
+      const cleaned = (values: string[]) =>
+        values.map((item) => item.trim()).filter(Boolean);
       await apiRequest("/api/students/medical-examination-questionnaire", {
         method: "POST",
         body: JSON.stringify({
           ...form,
           age_last_birthday: Number(form.age_last_birthday),
-          medical_illness_history: lists(form.medical_illness_history),
-          previous_surgeries: lists(form.previous_surgeries),
-          previous_hospital_admissions: lists(
-            form.previous_hospital_admissions,
+          medical_illness_history: cleaned(history.medical_illness_history),
+          previous_surgeries: cleaned(history.previous_surgeries),
+          previous_hospital_admissions: cleaned(
+            history.previous_hospital_admissions,
           ),
-          reasons_for_admission: lists(form.reasons_for_admission),
+          reasons_for_admission: cleaned(history.reasons_for_admission),
         }),
       });
       toast.success("Medical questionnaire submitted!");
@@ -1604,7 +1702,7 @@ function MedicalQuestionnaireStep({
     <StepCard
       step={5}
       title="Medical Examination Questionnaire"
-      description="Answer honestly. Use commas to separate multiple history entries."
+      description="Answer honestly. Your answers go into your medical record."
       footer={
         <>
           <Button variant="secondary" onClick={onBack}>
@@ -1697,19 +1795,20 @@ function MedicalQuestionnaireStep({
         </FormField>
         <div className="mt-2 border-t border-slate-100 pt-4 sm:col-span-2">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Medical history</h3>
+          <p className="mt-1 text-xs text-slate-400">
+            Add one entry per line. Leave a section empty if it doesn&apos;t apply to you.
+          </p>
         </div>
-        {[
-          ["medical_illness_history", "Previous Illnesses"],
-          ["previous_surgeries", "Previous Surgeries"],
-          ["previous_hospital_admissions", "Previous Hospital Admissions"],
-          ["reasons_for_admission", "Reasons for Admission"],
-        ].map(([key, label]) => (
+        {HISTORY_FIELDS.map(({ key, label, placeholder, addLabel }) => (
           <div className="sm:col-span-2" key={key}>
-            <FormField label={label} required>
-              <Textarea
-                value={form[key as keyof typeof form]}
-                onChange={(e) => set(key, e.target.value)}
-                placeholder="Separate entries with commas"
+            <FormField label={label}>
+              <ListInput
+                values={history[key]}
+                onChange={(values) =>
+                  setHistory((current) => ({ ...current, [key]: values }))
+                }
+                placeholder={placeholder}
+                addLabel={addLabel}
               />
             </FormField>
           </div>

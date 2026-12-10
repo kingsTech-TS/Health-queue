@@ -14,6 +14,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 
 import { BulkStudentUploadModal } from "@/components/admin/BulkStudentUploadModal";
+import { ReceiptPreview } from "@/components/admin/ReceiptPreview";
 
 interface Student {
   id: string;
@@ -64,6 +65,7 @@ export default function AdminStudentsPage() {
   const [paymentTarget, setPaymentTarget] = useState<Student | null>(null);
   const [confirmingPayment, setConfirmingPayment] = useState(false);
   const [rejectingPayment, setRejectingPayment] = useState(false);
+  const [showRejectForm, setShowRejectForm] = useState(false);
   const [rejectionRemark, setRejectionRemark] = useState("");
 
   const fetchStudents = async () => {
@@ -153,6 +155,7 @@ export default function AdminStudentsPage() {
       });
       toast.success("Payment receipt rejected.");
       setPaymentTarget(null);
+      setShowRejectForm(false);
       setRejectionRemark("");
       await fetchStudents();
     } catch (err: unknown) {
@@ -356,14 +359,13 @@ export default function AdminStudentsPage() {
                                 </div>
                                 {s.payment_receipt_url && (
                                   <div className="flex items-center gap-2 mt-1">
-                                    <a
-                                      href={s.payment_receipt_url}
-                                      target="_blank"
-                                      rel="noreferrer"
+                                    <button
+                                      type="button"
+                                      onClick={() => setPaymentTarget(s)}
                                       className="text-[11px] text-blue-600 hover:underline"
                                     >
                                       View receipt
-                                    </a>
+                                    </button>
                                     {!s.payment_confirmed && !s.payment_rejected && (
                                       <Button
                                         variant="outline"
@@ -495,26 +497,59 @@ export default function AdminStudentsPage() {
 
         <Modal
           open={!!paymentTarget}
-          onClose={() => { if (!confirmingPayment && !rejectingPayment) { setPaymentTarget(null); setRejectionRemark(""); } }}
+          onClose={() => {
+            if (confirmingPayment || rejectingPayment) return;
+            setPaymentTarget(null);
+            setShowRejectForm(false);
+            setRejectionRemark("");
+          }}
           title="Review Payment Receipt"
-          size="sm"
+          size="lg"
         >
           <div className="space-y-4">
             <div className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">
               <p className="font-semibold text-slate-900">{paymentTarget?.surname} {paymentTarget?.first_name}</p>
               <p className="text-xs mt-1">{paymentTarget?.registration_number}</p>
             </div>
-            {paymentTarget?.payment_receipt_url && <a href={paymentTarget.payment_receipt_url} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm text-blue-700 hover:bg-blue-50"><ReceiptText size={16} /> Open receipt</a>}
-            <div className="flex gap-2">
-              <Button className="flex-1" onClick={handleConfirmPayment} loading={confirmingPayment}>Confirm Payment</Button>
-              <Button variant="danger" className="flex-1" onClick={() => setRejectingPayment(true)} disabled={confirmingPayment || rejectingPayment}>Reject</Button>
-            </div>
-            {rejectingPayment && <form onSubmit={handleRejectPayment} className="space-y-3 border-t border-slate-100 pt-4">
-              <FormField label="Rejection reason" required>
-                <textarea className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500" rows={3} value={rejectionRemark} onChange={(e) => setRejectionRemark(e.target.value)} placeholder="Explain what the student should correct" required />
-              </FormField>
-              <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setRejectingPayment(false)}>Cancel</Button><Button type="submit" variant="danger" loading={rejectingPayment}>Reject Receipt</Button></div>
-            </form>}
+            {paymentTarget?.payment_receipt_url ? (
+              <ReceiptPreview url={paymentTarget.payment_receipt_url} />
+            ) : (
+              <p className="rounded-lg bg-slate-50 p-4 text-center text-sm text-slate-500">
+                This student hasn&apos;t uploaded a receipt yet.
+              </p>
+            )}
+            {paymentTarget?.payment_receipt_url && !paymentTarget.payment_confirmed && !paymentTarget.payment_rejected && (
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Button className="flex-1" onClick={handleConfirmPayment} loading={confirmingPayment} disabled={rejectingPayment}>
+                  Confirm Payment
+                </Button>
+                <Button variant="danger" className="flex-1" onClick={() => setShowRejectForm(true)} disabled={confirmingPayment || showRejectForm}>
+                  Reject
+                </Button>
+              </div>
+            )}
+            {showRejectForm && (
+              <form onSubmit={handleRejectPayment} className="space-y-3 border-t border-slate-100 pt-4">
+                <FormField label="Rejection reason" required>
+                  <textarea
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    rows={3}
+                    value={rejectionRemark}
+                    onChange={(e) => setRejectionRemark(e.target.value)}
+                    placeholder="Explain what the student should correct"
+                    required
+                  />
+                </FormField>
+                <div className="flex justify-end gap-2">
+                  <Button type="button" variant="outline" onClick={() => setShowRejectForm(false)} disabled={rejectingPayment}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" variant="danger" loading={rejectingPayment}>
+                    Reject Receipt
+                  </Button>
+                </div>
+              </form>
+            )}
           </div>
         </Modal>
       </div>

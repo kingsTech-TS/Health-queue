@@ -25,19 +25,33 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
+import {
+  MissRiskBadge,
+  ServiceTimeInsight,
+  SessionPlanAdvice,
+  SessionSummaryPanel,
+} from "@/components/queue/StaffQueueInsights";
 
 interface QueueEntry {
   id: string;
+  student_id: string;
   queue_number: number;
-  student_name?: string;
-  matric_number?: string;
-  hc_number?: string;
-  level?: string;
-  department?: string;
+  name?: string;
+  reg_number?: string;
+  hc_number?: string | null;
+  level?: number | null;
   status: "waiting" | "called" | "completed" | "missed";
-  scheduled_time?: string;
-  lab_unique_number?: string;
+  lab_unique_number?: string | null;
+  priority?: boolean;
+  missed_count?: number;
+  estimated_call_time_local?: string | null;
+  estimated_wait_minutes?: number | null;
+  miss_risk?: "low" | "medium" | "high" | null;
+  miss_risk_reasons?: string[];
 }
+
+const studentRecordHref = (entry: QueueEntry) =>
+  `/staff/students/${entry.reg_number || entry.student_id}`;
 
 interface ActiveSession {
   id: string;
@@ -447,6 +461,16 @@ export default function StaffQueuePage() {
           </div>
         )}
 
+        {session && (
+          <ServiceTimeInsight
+            queueType={queueType}
+            sessionId={session.id}
+            configured={session.time_per_student_minutes}
+            canApply={!isEnded(session)}
+            onApplied={() => void fetchQueueData(true)}
+          />
+        )}
+
         {sessions.length > 1 && (
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="mb-3 flex items-center justify-between">
@@ -556,18 +580,18 @@ export default function StaffQueuePage() {
                       Active Consultation
                     </span>
                     <span className="text-xs text-emerald-100">
-                      {currentServing.level || "Undergraduate"}
+                      {currentServing.level ? `${currentServing.level} Level` : "Undergraduate"}
                     </span>
                   </div>
                   <h2 className="text-2xl font-bold mt-1">
-                    {currentServing.student_name || "Assigned Student"}
+                    {currentServing.name || "Assigned Student"}
                   </h2>
                   <p className="text-xs text-emerald-100 mt-0.5">
                     {currentServing.hc_number
                       ? `HC Number: ${currentServing.hc_number}`
                       : ""}{" "}
-                    {currentServing.department
-                      ? `• Department: ${currentServing.department}`
+                    {currentServing.reg_number
+                      ? `• ${currentServing.reg_number}`
                       : ""}
                   </p>
                 </div>
@@ -575,7 +599,7 @@ export default function StaffQueuePage() {
 
               <div className="flex flex-wrap items-center gap-2.5">
                 <Link
-                  href={`/staff/students/${currentServing.matric_number || currentServing.id}`}
+                  href={studentRecordHref(currentServing)}
                 >
                   <Button
                     variant="secondary"
@@ -621,8 +645,8 @@ export default function StaffQueuePage() {
                 Queue Roster
               </h2>
               <p className="text-xs text-slate-500">
-                Active students in this session; missed entries are shown in
-                history
+                Missed students move to the back and are called again.
+                Expected times use learned service times.
               </p>
             </div>
             <span className="text-xs font-semibold px-2.5 py-1 bg-slate-100 text-slate-700 rounded-lg">
@@ -654,12 +678,11 @@ export default function StaffQueuePage() {
                     <th className="py-3 px-4">Student</th>
                     <th className="py-3 px-4">HC Number</th>
                     <th className="py-3 px-4">Level</th>
-                    <th className="py-3 px-4">Department</th>
                     {isLabAttendant && (
                       <th className="py-3 px-4">Lab Number</th>
                     )}
                     <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4">Scheduled</th>
+                    <th className="py-3 px-4">Expected</th>
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -678,20 +701,24 @@ export default function StaffQueuePage() {
                       </td>
                       <td className="py-3.5 px-4">
                         <p className="font-semibold text-slate-800">
-                          {entry.student_name || "Student"}
+                          {entry.name || "Student"}
                         </p>
                         <p className="text-xs text-slate-400 font-mono">
-                          {entry.matric_number || "—"}
+                          {entry.reg_number || "—"}
                         </p>
                       </td>
                       <td className="py-3.5 px-4 font-mono text-xs font-medium text-slate-700">
-                        {entry.hc_number || "—"}
+                        {entry.hc_number || (
+                          <span
+                            className="font-sans font-normal italic text-slate-400"
+                            title="HC numbers are issued when the student submits Case Notes, the last registration step."
+                          >
+                            Not issued yet
+                          </span>
+                        )}
                       </td>
                       <td className="py-3.5 px-4 text-xs">
-                        {entry.level || "100L"}
-                      </td>
-                      <td className="py-3.5 px-4 text-xs">
-                        {entry.department || "General"}
+                        {entry.level ? `${entry.level}L` : "—"}
                       </td>
                       {isLabAttendant && (
                         <td className="py-3.5 px-4 font-mono text-xs">
@@ -712,15 +739,42 @@ export default function StaffQueuePage() {
                         >
                           {entry.status}
                         </StatusBadge>
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {entry.priority && (
+                            <span className="rounded-full border border-red-200 bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">
+                              Priority
+                            </span>
+                          )}
+                          {(entry.missed_count ?? 0) > 0 && (
+                            <span className="rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                              Missed x{entry.missed_count}
+                            </span>
+                          )}
+                          <MissRiskBadge
+                            risk={entry.miss_risk}
+                            reasons={entry.miss_risk_reasons}
+                          />
+                        </div>
                       </td>
                       <td className="py-3.5 px-4 text-xs text-slate-500">
-                        {entry.scheduled_time || "—"}
+                        {entry.estimated_call_time_local ? (
+                          <>
+                            <span className="font-semibold text-slate-700">
+                              ~{entry.estimated_call_time_local}
+                            </span>
+                            {entry.estimated_wait_minutes != null && (
+                              <span className="block text-[10px] text-slate-400">
+                                in {entry.estimated_wait_minutes} min
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          "—"
+                        )}
                       </td>
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
-                          <Link
-                            href={`/staff/students/${entry.matric_number || entry.id}`}
-                          >
+                          <Link href={studentRecordHref(entry)}>
                             <Button
                               variant="outline"
                               size="sm"
@@ -795,7 +849,7 @@ export default function StaffQueuePage() {
                       {formatDateTime(item.start_datetime)} -{" "}
                       {formatDateTime(item.end_datetime)}
                     </p>
-                    <p className="mt-1 text-xs font-medium text-emerald-700">View students who were present</p>
+                    <p className="mt-1 text-xs font-medium text-emerald-700">View summary and students</p>
                   </button>
                   <div className="flex items-center gap-3">
                     <StatusBadge
@@ -813,8 +867,9 @@ export default function StaffQueuePage() {
           )}
           {selectedHistoryId && (
             <div className="border-t border-slate-200 bg-slate-50 p-4 sm:p-5">
-              <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-bold text-slate-900">Students present in selected queue</h3><span className="text-xs text-slate-500">Missed entries excluded</span></div>
-              {historyEntriesLoading ? <TableSkeleton rows={3} /> : historyEntries.length === 0 ? <p className="text-sm text-slate-500">No preserved students found for this session.</p> : <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white"><table className="w-full text-left text-sm"><thead className="bg-slate-100 text-xs uppercase text-slate-500"><tr><th className="px-3 py-2">Queue #</th><th className="px-3 py-2">Student</th><th className="px-3 py-2">Lab number</th><th className="px-3 py-2">Status</th><th className="px-3 py-2 text-right">Action</th></tr></thead><tbody className="divide-y divide-slate-100">{historyEntries.map((entry) => <tr key={entry.id}><td className="px-3 py-2 font-mono">#{String(entry.queue_number ?? 0).padStart(3, "0")}</td><td className="px-3 py-2"><p className="font-semibold">{entry.student_name || "Student"}</p><p className="text-xs text-slate-400">{entry.matric_number || "—"}</p></td><td className="px-3 py-2 font-mono text-xs">{entry.lab_unique_number || "—"}</td><td className="px-3 py-2"><StatusBadge variant={entry.status === "completed" ? "success" : "warning"}>{entry.status}</StatusBadge></td><td className="px-3 py-2 text-right">{isLabAttendant && <Link href={`/staff/students/${entry.matric_number || entry.id}`}><Button variant="outline" size="sm">Open Lab Record</Button></Link>}</td></tr>)}</tbody></table></div>}
+              <div className="mb-3"><SessionSummaryPanel key={selectedHistoryId} sessionId={selectedHistoryId} /></div>
+              <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-bold text-slate-900">Students in selected queue</h3></div>
+              {historyEntriesLoading ? <TableSkeleton rows={3} /> : historyEntries.length === 0 ? <p className="text-sm text-slate-500">No preserved students found for this session.</p> : <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white"><table className="w-full text-left text-sm"><thead className="bg-slate-100 text-xs uppercase text-slate-500"><tr><th className="px-3 py-2">Queue #</th><th className="px-3 py-2">Student</th><th className="px-3 py-2">Lab number</th><th className="px-3 py-2">Status</th><th className="px-3 py-2 text-right">Action</th></tr></thead><tbody className="divide-y divide-slate-100">{historyEntries.map((entry) => <tr key={entry.id}><td className="px-3 py-2 font-mono">#{String(entry.queue_number ?? 0).padStart(3, "0")}</td><td className="px-3 py-2"><p className="font-semibold">{entry.name || "Student"}</p><p className="text-xs text-slate-400">{entry.reg_number || "—"}</p></td><td className="px-3 py-2 font-mono text-xs">{entry.lab_unique_number || "—"}</td><td className="px-3 py-2"><StatusBadge variant={entry.status === "completed" ? "success" : "warning"}>{entry.status}</StatusBadge></td><td className="px-3 py-2 text-right">{isLabAttendant && <Link href={studentRecordHref(entry)}><Button variant="outline" size="sm">Open Lab Record</Button></Link>}</td></tr>)}</tbody></table></div>}
             </div>
           )}
         </div>
@@ -900,6 +955,20 @@ export default function StaffQueuePage() {
                 required
               />
             </FormField>
+
+            <SessionPlanAdvice
+              queueType={queueType}
+              date={configForm.date}
+              startTime={configForm.start_time}
+              endTime={configForm.end_time}
+              minutesPerStudent={configForm.minutes_per_student}
+              onUseMaxStudents={(value) =>
+                setConfigForm((f) => ({ ...f, max_students: value }))
+              }
+              onUseEndTime={(value) =>
+                setConfigForm((f) => ({ ...f, end_time: value }))
+              }
+            />
 
             <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">
               <Button

@@ -220,7 +220,7 @@ export function BulkStudentUploadModal({ open, onClose, onSuccess }: BulkStudent
               )}
             </div>
 
-            <div className="border border-slate-200 rounded-xl overflow-hidden max-h-56 overflow-y-auto">
+            <div className="border border-slate-200 rounded-xl max-h-56 overflow-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase">
                   <tr>
