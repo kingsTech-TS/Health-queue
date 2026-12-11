@@ -122,7 +122,7 @@ export default function HealthCardPage() {
 
         {view === "lanyard" && (
           <div
-            className="relative h-[560px] overflow-hidden rounded-3xl border border-slate-200 bg-[radial-gradient(circle_at_50%_20%,#e7f2ef,#f8fafc_60%)] sm:h-[680px] print:hidden"
+            className="relative h-[620px] overflow-hidden rounded-3xl border border-slate-200 bg-[radial-gradient(circle_at_50%_20%,#e7f2ef,#f8fafc_60%)] sm:h-[780px] print:hidden"
             aria-label={`Health center card for ${data.surname ?? ""} ${data.other_names ?? ""}, H.C. number ${data.hc_number ?? "not assigned"}`}
             role="img"
           >

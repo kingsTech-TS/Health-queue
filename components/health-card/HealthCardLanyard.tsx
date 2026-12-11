@@ -46,21 +46,23 @@ const TEAL = "#087e78";
 const TEAL_DARK = "#05605b";
 
 // Card size in world units (matches the physics collider below).
-const CARD_W = 1.6;
-const CARD_H = 2.25;
+const CARD_W = 2.4;
+const CARD_H = 3.375;
 const CARD_DEPTH = 0.02;
-const CARD_RADIUS = 0.1;
-// Canvas pixels per world unit for the card faces.
-const PX = 640;
+const CARD_RADIUS = 0.14;
+// Where the band attaches, above the card's centre.
+const CLIP_ANCHOR = CARD_H / 2 + 0.45;
+const ROPE_SEGMENT = 0.8;
 
 type RopeBody = RapierRigidBody & { lerped?: THREE.Vector3 };
 
 export default function HealthCardLanyard({ data }: { data: LanyardCardData }) {
   return (
     <Canvas
-      camera={{ position: [0, 0, 30], fov: 20 }}
+      camera={{ position: [0, 0, 20], fov: 20 }}
       dpr={[1, 2]}
-      gl={{ alpha: true }}
+      flat
+      gl={{ alpha: true, antialias: true }}
       onCreated={({ gl }) => gl.setClearColor(new THREE.Color(0x000000), 0)}
     >
       <ambientLight intensity={Math.PI} />
@@ -111,10 +113,10 @@ function Band({ data, maxSpeed = 50, minSpeed = 0 }: { data: LanyardCardData; ma
   const { front, back } = useCardTextures(data);
   const geometries = useMemo(() => createCardGeometries(), []);
 
-  useRopeJoint(fixed, j1, [[0, 0, 0], [0, 0, 0], 1]);
-  useRopeJoint(j1, j2, [[0, 0, 0], [0, 0, 0], 1]);
-  useRopeJoint(j2, j3, [[0, 0, 0], [0, 0, 0], 1]);
-  useSphericalJoint(j3, card, [[0, 0, 0], [0, 1.45, 0]]);
+  useRopeJoint(fixed, j1, [[0, 0, 0], [0, 0, 0], ROPE_SEGMENT]);
+  useRopeJoint(j1, j2, [[0, 0, 0], [0, 0, 0], ROPE_SEGMENT]);
+  useRopeJoint(j2, j3, [[0, 0, 0], [0, 0, 0], ROPE_SEGMENT]);
+  useSphericalJoint(j3, card, [[0, 0, 0], [0, CLIP_ANCHOR, 0]]);
 
   useEffect(() => {
     if (!hovered) return;
@@ -158,15 +160,16 @@ function Band({ data, maxSpeed = 50, minSpeed = 0 }: { data: LanyardCardData; ma
   });
 
   const cardMaterialProps = {
-    clearcoat: 1,
-    clearcoatRoughness: 0.15,
-    roughness: 0.55,
-    metalness: 0.15,
+    clearcoat: 0.25,
+    clearcoatRoughness: 0.4,
+    roughness: 0.7,
+    metalness: 0,
+    envMapIntensity: 0.35,
   };
 
   return (
     <>
-      <group position={[0, 4, 0]}>
+      <group position={[0, 3.3, 0]}>
         <RigidBody ref={fixed} {...segmentProps} type="fixed" />
         <RigidBody position={[0.5, 0, 0]} ref={j1} {...segmentProps}>
           <BallCollider args={[0.1]} />
@@ -203,12 +206,12 @@ function Band({ data, maxSpeed = 50, minSpeed = 0 }: { data: LanyardCardData; ma
               <meshPhysicalMaterial map={back} map-anisotropy={16} {...cardMaterialProps} />
             </mesh>
             {/* Metal clip joining the card to the band */}
-            <mesh position={[0, CARD_H / 2 + 0.06, 0]}>
-              <boxGeometry args={[0.34, 0.16, 0.05]} />
+            <mesh position={[0, CARD_H / 2 + 0.09, 0]}>
+              <boxGeometry args={[0.5, 0.24, 0.07]} />
               <meshStandardMaterial color="#c7ccd1" metalness={1} roughness={0.3} />
             </mesh>
-            <mesh position={[0, CARD_H / 2 + 0.22, 0]}>
-              <torusGeometry args={[0.09, 0.022, 12, 32]} />
+            <mesh position={[0, CARD_H / 2 + 0.32, 0]}>
+              <torusGeometry args={[0.13, 0.032, 12, 32]} />
               <meshStandardMaterial color="#c7ccd1" metalness={1} roughness={0.3} />
             </mesh>
           </group>
@@ -325,8 +328,8 @@ class CardFaces {
 
   private static makeCanvas() {
     const canvas = document.createElement("canvas");
-    canvas.width = Math.round(CARD_W * PX);
-    canvas.height = Math.round(CARD_H * PX);
+    canvas.width = FACE_W * FACE_SCALE;
+    canvas.height = FACE_H * FACE_SCALE;
     return canvas;
   }
 
@@ -433,39 +436,49 @@ function coverImage(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: num
   ctx.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, y, w, h);
 }
 
-function drawFront(canvas: HTMLCanvasElement, data: LanyardCardData, passport: HTMLImageElement | null, font: string) {
+// Card faces are laid out in a 1024 x 1440 design space and rendered at
+// FACE_SCALE x that resolution so text stays sharp when the card is close.
+const FACE_W = 1024;
+const FACE_H = 1440;
+const FACE_SCALE = 1.5;
+
+function prepareFace(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext("2d")!;
-  const W = canvas.width;
-  const H = canvas.height;
+  ctx.setTransform(FACE_SCALE, 0, 0, FACE_SCALE, 0, 0);
+  ctx.clearRect(0, 0, FACE_W, FACE_H);
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
+  return ctx;
+}
+
+function drawFront(canvas: HTMLCanvasElement, data: LanyardCardData, passport: HTMLImageElement | null, font: string) {
+  const ctx = prepareFace(canvas);
+  const W = FACE_W;
+  const H = FACE_H;
 
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, W, H);
 
   // Header band
-  const headerH = H * 0.24;
+  const headerH = 290;
   ctx.fillStyle = TEAL;
   ctx.fillRect(0, 0, W, headerH);
   // Lanyard slot
   ctx.fillStyle = TEAL_DARK;
-  roundRect(ctx, W / 2 - 90, 34, 180, 30, 15);
+  roundRect(ctx, W / 2 - 100, 36, 200, 34, 17);
   ctx.fill();
 
   ctx.fillStyle = "#ffffff";
-  fitText(ctx, "EKITI STATE UNIVERSITY", W / 2, headerH * 0.5, W - 120, 50, 700, font, 0.06);
-  ctx.fillStyle = "rgba(255,255,255,0.75)";
-  fitText(ctx, "ADO-EKITI", W / 2, headerH * 0.66, W - 120, 26, 500, font, 0.3);
-  ctx.fillStyle = "#ffffff";
-  fitText(ctx, "UNIVERSITY HEALTH SERVICES", W / 2, headerH * 0.86, W - 120, 30, 600, font, 0.14);
+  fitText(ctx, "EKITI STATE UNIVERSITY", W / 2, 165, W - 100, 66, 800, font, 0.04);
+  fitText(ctx, "UNIVERSITY HEALTH SERVICES", W / 2, 240, W - 100, 40, 600, font, 0.1);
 
   // Passport photo
-  const photoW = W * 0.42;
-  const photoH = photoW * 1.18;
+  const photoW = 380;
+  const photoH = 450;
   const photoX = (W - photoW) / 2;
-  const photoY = headerH + 50;
+  const photoY = headerH + 40;
   ctx.save();
-  roundRect(ctx, photoX, photoY, photoW, photoH, 36);
+  roundRect(ctx, photoX, photoY, photoW, photoH, 40);
   ctx.clip();
   ctx.fillStyle = "#e6f2f1";
   ctx.fillRect(photoX, photoY, photoW, photoH);
@@ -473,71 +486,56 @@ function drawFront(canvas: HTMLCanvasElement, data: LanyardCardData, passport: H
     coverImage(ctx, passport, photoX, photoY, photoW, photoH);
   } else {
     ctx.fillStyle = TEAL;
-    fitText(ctx, "PASSPORT PHOTO", W / 2, photoY + photoH / 2 + 10, photoW - 40, 26, 600, font, 0.1);
+    fitText(ctx, "PASSPORT PHOTO", W / 2, photoY + photoH / 2 + 14, photoW - 40, 36, 700, font, 0.06);
   }
   ctx.restore();
-  ctx.lineWidth = 10;
+  ctx.lineWidth = 12;
   ctx.strokeStyle = TEAL;
-  roundRect(ctx, photoX, photoY, photoW, photoH, 36);
+  roundRect(ctx, photoX, photoY, photoW, photoH, 40);
   ctx.stroke();
 
   // Name
-  let y = photoY + photoH + 90;
-  ctx.fillStyle = "#0f172a";
-  fitText(ctx, (data.surname || "STUDENT").toUpperCase(), W / 2, y, W - 120, 64, 800, font, 0.02);
-  y += 56;
-  ctx.fillStyle = "#334155";
-  fitText(ctx, (data.other_names || "").toUpperCase(), W / 2, y, W - 120, 40, 500, font, 0.04);
+  ctx.fillStyle = "#0b1220";
+  fitText(ctx, (data.surname || "STUDENT").toUpperCase(), W / 2, photoY + photoH + 100, W - 90, 92, 800, font, 0.01);
+  ctx.fillStyle = "#1e293b";
+  fitText(ctx, (data.other_names || "").toUpperCase(), W / 2, photoY + photoH + 165, W - 90, 54, 600, font, 0.02);
 
-  // Details
-  y += 70;
-  const rows: [string, string][] = [
+  // Details: 2 x 2 grid, label above value
+  const cells: [string, string][] = [
     ["H.C. NUMBER", data.hc_number || "—"],
     ["REG. NUMBER", data.registration_number || "—"],
     ["FACULTY", data.faculty || "—"],
     ["DEPARTMENT", data.department || "—"],
   ];
-  const left = 90;
-  const right = W - 90;
-  ctx.lineWidth = 2;
-  for (const [label, value] of rows) {
-    ctx.textAlign = "left";
+  const gridTop = photoY + photoH + 220;
+  const colW = (W - 120) / 2;
+  ctx.strokeStyle = "#cbd5e1";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(60, gridTop - 8);
+  ctx.lineTo(W - 60, gridTop - 8);
+  ctx.stroke();
+  cells.forEach(([label, value], i) => {
+    const cx = 60 + colW * (i % 2) + colW / 2;
+    const cy = gridTop + Math.floor(i / 2) * 135;
     ctx.fillStyle = TEAL;
-    ctx.font = `700 24px ${font}`;
-    ctx.letterSpacing = "2px";
-    ctx.fillText(label, left, y);
-    ctx.letterSpacing = "0px";
-    ctx.textAlign = "right";
-    ctx.fillStyle = "#0f172a";
-    let s = 30;
-    ctx.font = `600 ${s}px ${font}`;
-    while (ctx.measureText(value).width > (right - left) * 0.6 && s > 14) {
-      s -= 1;
-      ctx.font = `600 ${s}px ${font}`;
-    }
-    ctx.fillText(value, right, y);
-    ctx.strokeStyle = "#e2e8f0";
-    ctx.beginPath();
-    ctx.moveTo(left, y + 20);
-    ctx.lineTo(right, y + 20);
-    ctx.stroke();
-    y += 66;
-  }
+    fitText(ctx, label, cx, cy + 44, colW - 30, 30, 800, font, 0.08);
+    ctx.fillStyle = "#0b1220";
+    fitText(ctx, value, cx, cy + 100, colW - 30, 48, 700, font, 0);
+  });
 
   // Footer band
-  const footerH = H * 0.1;
+  const footerH = 120;
   ctx.fillStyle = TEAL;
   ctx.fillRect(0, H - footerH, W, footerH);
-  ctx.textAlign = "center";
   ctx.fillStyle = "#ffffff";
-  fitText(ctx, "REGISTRATION CARD", W / 2, H - footerH / 2 + 12, W - 120, 34, 700, font, 0.22);
+  fitText(ctx, "REGISTRATION CARD", W / 2, H - footerH / 2 + 17, W - 100, 50, 800, font, 0.16);
 }
 
 function drawBack(canvas: HTMLCanvasElement, data: LanyardCardData, signature: HTMLImageElement | null, font: string) {
-  const ctx = canvas.getContext("2d")!;
-  const W = canvas.width;
-  const H = canvas.height;
-  ctx.textAlign = "center";
+  const ctx = prepareFace(canvas);
+  const W = FACE_W;
+  const H = FACE_H;
 
   ctx.fillStyle = TEAL;
   ctx.fillRect(0, 0, W, H);
@@ -567,12 +565,12 @@ function drawBack(canvas: HTMLCanvasElement, data: LanyardCardData, signature: H
   ctx.stroke();
 
   ctx.fillStyle = "#ffffff";
-  fitText(ctx, "HEALTH CENTER", W / 2, H * 0.47, W - 120, 72, 800, font, 0.12);
+  fitText(ctx, "HEALTH CENTER", W / 2, H * 0.47, W - 100, 96, 800, font, 0.08);
   ctx.fillStyle = "rgba(255,255,255,0.8)";
-  fitText(ctx, "REGISTRATION CARD", W / 2, H * 0.47 + 56, W - 120, 30, 600, font, 0.3);
+  fitText(ctx, "REGISTRATION CARD", W / 2, H * 0.47 + 70, W - 100, 42, 700, font, 0.2);
 
   // Notice, wrapped
-  ctx.font = `500 26px ${font}`;
+  ctx.font = `600 34px ${font}`;
   ctx.letterSpacing = "2px";
   ctx.fillStyle = "rgba(255,255,255,0.85)";
   const words = "KEEP THIS CARD CAREFULLY AND BRING IT WITH YOU WHENEVER YOU COME FOR TREATMENT".split(" ");
@@ -580,21 +578,21 @@ function drawBack(canvas: HTMLCanvasElement, data: LanyardCardData, signature: H
   let line = "";
   for (const w of words) {
     const test = line ? `${line} ${w}` : w;
-    if (ctx.measureText(test).width > W - 200 && line) {
+    if (ctx.measureText(test).width > W - 140 && line) {
       lines.push(line);
       line = w;
     } else line = test;
   }
   if (line) lines.push(line);
-  lines.forEach((l, i) => ctx.fillText(l, W / 2, H * 0.6 + i * 40));
+  lines.forEach((l, i) => ctx.fillText(l, W / 2, H * 0.6 + i * 50));
   ctx.letterSpacing = "0px";
 
   // Identifiers
-  const infoY = H * 0.6 + lines.length * 40 + 50;
+  const infoY = H * 0.6 + lines.length * 50 + 50;
   ctx.fillStyle = "#ffffff";
-  fitText(ctx, `H.C. ${data.hc_number || "—"}`, W / 2, infoY, W - 140, 32, 700, font, 0.08);
+  fitText(ctx, `H.C. ${data.hc_number || "—"}`, W / 2, infoY, W - 120, 46, 800, font, 0.04);
   ctx.fillStyle = "rgba(255,255,255,0.8)";
-  fitText(ctx, `MATRIC ${data.matric_number || data.registration_number || "—"}`, W / 2, infoY + 44, W - 140, 26, 500, font, 0.08);
+  fitText(ctx, `MATRIC ${data.matric_number || data.registration_number || "—"}`, W / 2, infoY + 58, W - 120, 36, 600, font, 0.04);
 
   // Signature panel
   const sigW = W * 0.6;
@@ -611,5 +609,5 @@ function drawBack(canvas: HTMLCanvasElement, data: LanyardCardData, signature: H
     ctx.drawImage(signature, sigX + (sigW - dw) / 2, sigY + (sigH - dh) / 2, dw, dh);
   }
   ctx.fillStyle = "rgba(255,255,255,0.85)";
-  fitText(ctx, "HRO / SIGNATURE", W / 2, H - 60, W - 140, 24, 600, font, 0.2);
+  fitText(ctx, "HRO / SIGNATURE", W / 2, H - 55, W - 120, 32, 700, font, 0.14);
 }
