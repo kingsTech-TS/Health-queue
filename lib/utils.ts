@@ -33,7 +33,18 @@ export async function apiRequest<T>(
     let message = `Request failed: ${res.status}`;
     try {
       const err = await res.json();
-      message = err?.detail || err?.message || message;
+      const detail = err?.detail;
+      if (Array.isArray(detail)) {
+        // FastAPI validation errors: [{ loc: [...], msg: "..." }, ...]
+        message = detail
+          .map((d: { loc?: unknown[]; msg?: string }) => {
+            const field = d.loc?.filter((part) => part !== "body").join(".");
+            return field ? `${field}: ${d.msg}` : d.msg;
+          })
+          .join("; ") || message;
+      } else {
+        message = (typeof detail === "string" && detail) || err?.message || message;
+      }
     } catch {}
     throw new Error(message);
   }

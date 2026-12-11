@@ -82,10 +82,11 @@ export default function AdminStaffManagementPage() {
     }
     try {
       setSuspensionLoading(true);
-      await apiRequest(`/api/admin/suspend-user/${suspendTarget.id}`, {
-        method: "POST",
-        body: JSON.stringify({ reason: suspensionReason }),
-      });
+      // The backend reads `reason` as a query parameter, not a JSON body.
+      await apiRequest(
+        `/api/admin/suspend-user/${suspendTarget.id}?reason=${encodeURIComponent(suspensionReason)}`,
+        { method: "POST" }
+      );
       toast.success("Staff account suspended.");
       setSuspendTarget(null);
       setSuspensionReason("");

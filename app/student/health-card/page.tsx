@@ -4,8 +4,18 @@ import { useEffect, useState } from "react";
 import { AuthenticatedLayout } from "@/components/layout/AppLayout";
 import { apiRequest } from "@/lib/utils";
 import { TableSkeleton, PageHeader, Button } from "@/components/ui/shared";
-import { AlertCircle, ArrowRight, Printer } from "lucide-react";
+import { AlertCircle, ArrowRight, Printer, Hand } from "lucide-react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
+import { cn } from "@/lib/utils";
+
+// WebGL + physics: client-only, and loaded only on this page.
+const HealthCardLanyard = dynamic(() => import("@/components/health-card/HealthCardLanyard"), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-full items-center justify-center text-xs text-slate-400">Loading card…</div>
+  ),
+});
 
 interface HealthCardData {
   registration_number?: string;
@@ -23,6 +33,7 @@ export default function HealthCardPage() {
   const [data, setData] = useState<HealthCardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [view, setView] = useState<"lanyard" | "flat">("lanyard");
 
   const load = async () => {
     setLoading(true);
@@ -84,7 +95,45 @@ export default function HealthCardPage() {
           </div>
         </div>
       ) : (
-        <div className="max-w-2xl rounded-3xl bg-slate-200/80 p-5 sm:p-8 print:max-w-none print:bg-white print:p-0">
+        <>
+        <div className="mb-4 flex items-center justify-between gap-3 print:hidden">
+          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs font-semibold" role="group" aria-label="Card view">
+            {(["lanyard", "flat"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => setView(v)}
+                aria-pressed={view === v}
+                className={cn(
+                  "rounded-md px-3 py-1.5 transition",
+                  view === v ? "bg-emerald-700 text-white" : "text-slate-600 hover:bg-slate-50"
+                )}
+              >
+                {v === "lanyard" ? "3D Lanyard" : "Flat card"}
+              </button>
+            ))}
+          </div>
+          {view === "lanyard" && (
+            <p className="flex items-center gap-1.5 text-xs text-slate-500">
+              <Hand size={13} /> Drag the card to swing it
+            </p>
+          )}
+        </div>
+
+        {view === "lanyard" && (
+          <div
+            className="relative h-[560px] overflow-hidden rounded-3xl border border-slate-200 bg-[radial-gradient(circle_at_50%_20%,#e7f2ef,#f8fafc_60%)] sm:h-[680px] print:hidden"
+            aria-label={`Health center card for ${data.surname ?? ""} ${data.other_names ?? ""}, H.C. number ${data.hc_number ?? "not assigned"}`}
+            role="img"
+          >
+            <HealthCardLanyard data={data} />
+          </div>
+        )}
+
+        <div className={cn(
+          "max-w-2xl rounded-3xl bg-slate-200/80 p-5 sm:p-8 print:block print:max-w-none print:bg-white print:p-0",
+          view === "lanyard" && "hidden"
+        )}>
           <div
             id="health-card"
             className="mx-auto flex max-w-[720px] flex-col gap-6 print:gap-4"
@@ -132,6 +181,7 @@ export default function HealthCardPage() {
             </section>
           </div>
         </div>
+        </>
       )}
 
       <style>{`

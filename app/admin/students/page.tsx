@@ -5,10 +5,10 @@ import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/utils";
 import {
   StatusBadge, TableSkeleton, EmptyState, Input, Select,
-  Button, Modal, FormField, ConfirmDialog
+  Button, Modal, FormField
 } from "@/components/ui/shared";
 import {
-  Search, Upload, UserPlus, Trash2, Eye, ReceiptText
+  Search, Upload, UserPlus, Eye, ReceiptText
 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -47,21 +47,15 @@ export default function AdminStudentsPage() {
   // Single Add Student Modal
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [addLoading, setAddLoading] = useState(false);
+  // Adds a registration number to the roster; the student then signs up themselves.
   const [addForm, setAddForm] = useState({
     registration_number: "",
-    email: "",
-    faculty: "Science",
-    department: "Computer Science",
     level: "100",
-    password: "Password123!",
   });
 
   // Bulk Upload Modal
   const [bulkModalOpen, setBulkModalOpen] = useState(false);
 
-  // Delete modal
-  const [deleteTarget, setDeleteTarget] = useState<Student | null>(null);
-  const [deleting, setDeleting] = useState(false);
   const [paymentTarget, setPaymentTarget] = useState<Student | null>(null);
   const [confirmingPayment, setConfirmingPayment] = useState(false);
   const [rejectingPayment, setRejectingPayment] = useState(false);
@@ -73,7 +67,8 @@ export default function AdminStudentsPage() {
       setLoading(true);
       const res = await apiRequest<Student[]>("/api/admin/students");
       setStudents(res || []);
-    } catch {
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Could not load students.");
       setStudents([]);
     } finally {
       setLoading(false);
@@ -88,24 +83,21 @@ export default function AdminStudentsPage() {
     e.preventDefault();
     try {
       setAddLoading(true);
-      await apiRequest("/api/auth/register/student", {
-        method: "POST",
-        body: JSON.stringify({
-          email: addForm.email,
-          password: addForm.password,
-          registration_number: addForm.registration_number,
-        }),
-      });
-      toast.success("Student added successfully!");
+      // `level` is a query parameter; the body is the list of registration numbers.
+      const res = await apiRequest<{ added_count: number; skipped_count: number }>(
+        `/api/admin/add-students-by-level?level=${addForm.level}`,
+        {
+          method: "POST",
+          body: JSON.stringify([addForm.registration_number.trim()]),
+        }
+      );
+      if (res.added_count === 0) {
+        toast.error("That registration number is invalid or already on the roster.");
+        return;
+      }
+      toast.success("Student added to the roster. They can now sign up with this registration number.");
       setAddModalOpen(false);
-      setAddForm({
-        registration_number: "",
-        email: "",
-        faculty: "Science",
-        department: "Computer Science",
-        level: "100",
-        password: "Password123!",
-      });
+      setAddForm({ registration_number: "", level: "100" });
       fetchStudents();
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to add student");
@@ -114,20 +106,6 @@ export default function AdminStudentsPage() {
     }
   };
 
-  const handleDeleteStudent = async () => {
-    if (!deleteTarget) return;
-    try {
-      setDeleting(true);
-      await apiRequest(`/api/admin/user/${deleteTarget.id}`, { method: "DELETE" });
-      toast.success("Student removed successfully.");
-      setDeleteTarget(null);
-      fetchStudents();
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete student record");
-    } finally {
-      setDeleting(false);
-    }
-  };
 
   const handleConfirmPayment = async () => {
     if (!paymentTarget) return;
@@ -181,7 +159,7 @@ export default function AdminStudentsPage() {
       (s.registration_number && s.registration_number.toLowerCase().includes(query)) ||
       (s.hc_number && s.hc_number.toLowerCase().includes(query));
 
-    const matchesLevel = levelFilter === "all" || s.level === levelFilter;
+    const matchesLevel = levelFilter === "all" || String(s.level) === levelFilter;
     const matchesFaculty = facultyFilter === "all" || s.faculty === facultyFilter;
     const registrationStatus = s.registration_complete ? "completed" : s.registration_status || "in_progress";
     const matchesStatus = statusFilter === "all" || registrationStatus === statusFilter;
@@ -394,14 +372,6 @@ export default function AdminStudentsPage() {
                               </Button>
                             </Link>
 
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-8 px-2 text-xs text-red-600 hover:bg-red-50"
-                              onClick={() => setDeleteTarget(s)}
-                            >
-                              <Trash2 size={13} />
-                            </Button>
                           </div>
                         </td>
                       </tr>
@@ -425,34 +395,6 @@ export default function AdminStudentsPage() {
               />
             </FormField>
 
-            <FormField label="Email Address" required>
-              <Input
-                type="email"
-                placeholder="student@eksu.edu.ng"
-                value={addForm.email}
-                onChange={(e) => setAddForm({ ...addForm, email: e.target.value })}
-                required
-              />
-            </FormField>
-
-            <div className="grid grid-cols-2 gap-4">
-              <FormField label="Faculty" required>
-                <Input
-                  value={addForm.faculty}
-                  onChange={(e) => setAddForm({ ...addForm, faculty: e.target.value })}
-                  required
-                />
-              </FormField>
-
-              <FormField label="Department" required>
-                <Input
-                  value={addForm.department}
-                  onChange={(e) => setAddForm({ ...addForm, department: e.target.value })}
-                  required
-                />
-              </FormField>
-            </div>
-
             <FormField label="Academic Level" required>
               <Select
                 value={addForm.level}
@@ -463,8 +405,13 @@ export default function AdminStudentsPage() {
                 <option value="300">300 Level</option>
                 <option value="400">400 Level</option>
                 <option value="500">500 Level</option>
+                <option value="600">600 Level</option>
               </Select>
             </FormField>
+
+            <p className="text-xs text-slate-500">
+              The student will create their own account and fill in their faculty and department during registration.
+            </p>
 
             <div className="flex justify-end gap-3 pt-3 border-t">
               <Button type="button" variant="outline" onClick={() => setAddModalOpen(false)}>
@@ -482,17 +429,6 @@ export default function AdminStudentsPage() {
           open={bulkModalOpen}
           onClose={() => setBulkModalOpen(false)}
           onSuccess={fetchStudents}
-        />
-
-        {/* Delete Confirmation Dialog */}
-        <ConfirmDialog
-          open={!!deleteTarget}
-          onClose={() => setDeleteTarget(null)}
-          onConfirm={handleDeleteStudent}
-          title="Delete Student Record"
-          description={`Are you sure you want to delete ${deleteTarget?.surname || ""} ${deleteTarget?.first_name || ""}? This will remove their registration files and queue position.`}
-          confirmLabel="Delete Student"
-          loading={deleting}
         />
 
         <Modal

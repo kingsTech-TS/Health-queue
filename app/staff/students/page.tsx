@@ -6,6 +6,7 @@ import { apiRequest } from "@/lib/utils";
 import { StatusBadge, TableSkeleton, EmptyState, Input, Select, Button } from "@/components/ui/shared";
 import { Search, Filter, Eye, Users, ChevronRight } from "lucide-react";
 import Link from "next/link";
+import { toast } from "sonner";
 
 interface StudentRecord {
   id: string;
@@ -20,6 +21,8 @@ interface StudentRecord {
   level?: string;
   hc_number?: string;
   registration_status?: string;
+  is_registered?: boolean;
+  registration_complete?: boolean;
 }
 
 export default function StaffStudentDirectoryPage() {
@@ -33,11 +36,21 @@ export default function StaffStudentDirectoryPage() {
   const fetchStudents = async () => {
     try {
       setLoading(true);
-      // Try /api/admin/students or /api/medical/students-for-physical-exam
       const res = await apiRequest<StudentRecord[]>("/api/admin/students");
-      setStudents(res || []);
-    } catch {
-      // Fallback
+      // The API returns level as a number and registration progress as booleans.
+      setStudents(
+        (res || []).map((s) => ({
+          ...s,
+          level: s.level != null ? String(s.level) : undefined,
+          registration_status: s.registration_complete
+            ? "completed"
+            : s.is_registered
+              ? "in_progress"
+              : "pending",
+        }))
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not load students.");
       setStudents([]);
     } finally {
       setLoading(false);

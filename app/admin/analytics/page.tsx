@@ -3,6 +3,7 @@
 import { AuthenticatedLayout } from "@/components/layout/AppLayout";
 import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/utils";
+import { toast } from "sonner";
 import { StatCard, CardSkeleton } from "@/components/ui/shared";
 import {
   Users, CheckCircle2, Clock, AlertCircle, FlaskConical,
@@ -12,35 +13,46 @@ import {
 export default function AdminAnalyticsPage() {
   const [timeframe, setTimeframe] = useState<"week" | "month">("month");
   const [stats, setStats] = useState({
-    total_students: 124,
-    registered_completed: 86,
-    registered_pending: 38,
-    students_attended: 92,
-    students_missed: 6,
-    lab_records: 74,
-    physical_exams: 68,
+    total_students: 0,
+    registered_completed: 0,
+    registered_pending: 0,
+    students_attended: 0,
+    students_missed: 0,
+    lab_records: 0,
+    physical_exams: 0,
   });
+  const [byLevel, setByLevel] = useState<Record<string, number>>({});
+  const [byFaculty, setByFaculty] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetchStats = async () => {
       try {
         setLoading(true);
-        const res = await apiRequest<Partial<typeof stats> & { completed_registrations?: number; pending_registrations?: number; lab_records_count?: number; physical_exams_count?: number }>("/api/admin/dashboard-stats");
-        if (res) {
-          setStats((prev) => ({
-            ...prev,
-            total_students: res.total_students ?? prev.total_students,
-            registered_completed: res.completed_registrations ?? prev.registered_completed,
-            registered_pending: res.pending_registrations ?? prev.registered_pending,
-            students_attended: res.students_attended ?? prev.students_attended,
-            students_missed: res.students_missed ?? prev.students_missed,
-            lab_records: res.lab_records_count ?? prev.lab_records,
-            physical_exams: res.physical_exams_count ?? prev.physical_exams,
-          }));
-        }
-      } catch {
-        // Keep baseline
+        const res = await apiRequest<{
+          total_students: number;
+          completed_registrations: number;
+          pending_registrations: number;
+          students_attended: number;
+          students_missed: number;
+          lab_records_count: number;
+          physical_exams_count: number;
+          students_by_level: Record<string, number>;
+          students_by_faculty: Record<string, number>;
+        }>(`/api/admin/dashboard-stats?period=${timeframe}`);
+        setStats({
+          total_students: res.total_students,
+          registered_completed: res.completed_registrations,
+          registered_pending: res.pending_registrations,
+          students_attended: res.students_attended,
+          students_missed: res.students_missed,
+          lab_records: res.lab_records_count,
+          physical_exams: res.physical_exams_count,
+        });
+        setByLevel(res.students_by_level || {});
+        setByFaculty(res.students_by_faculty || {});
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Could not load analytics.");
       } finally {
         setLoading(false);
       }
@@ -153,12 +165,18 @@ export default function AdminAnalyticsPage() {
               Registrations by Academic Level
             </h2>
             <div className="space-y-3">
-              {[
-                { level: "100 Level (Freshers)", count: 78, percent: 63, color: "bg-emerald-500" },
-                { level: "200 Level (Direct Entry)", count: 26, percent: 21, color: "bg-teal-500" },
-                { level: "300 Level", count: 12, percent: 10, color: "bg-blue-500" },
-                { level: "400 Level & Above", count: 8, percent: 6, color: "bg-slate-400" },
-              ].map((item) => (
+              {Object.keys(byLevel).length === 0 && (
+                <p className="text-xs text-slate-400">No students on the roster yet.</p>
+              )}
+              {Object.entries(byLevel)
+                .sort(([a], [b]) => Number(a) - Number(b))
+                .map(([lvl, count]) => ({
+                  level: `${lvl} Level`,
+                  count,
+                  percent: Math.round((count / (stats.total_students || 1)) * 100),
+                  color: "bg-emerald-500",
+                }))
+                .map((item) => (
                 <div key={item.level} className="space-y-1">
                   <div className="flex justify-between text-xs font-semibold text-slate-700">
                     <span>{item.level}</span>
@@ -175,26 +193,28 @@ export default function AdminAnalyticsPage() {
           {/* Departmental Progress Chart */}
           <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
             <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-              Faculty Clearance Completion
+              Students by Faculty
             </h2>
             <div className="space-y-3">
-              {[
-                { faculty: "Faculty of Science", cleared: 88, color: "bg-emerald-600" },
-                { faculty: "Faculty of Engineering", cleared: 79, color: "bg-emerald-500" },
-                { faculty: "Faculty of Social Sciences", cleared: 71, color: "bg-teal-500" },
-                { faculty: "Faculty of Arts", cleared: 64, color: "bg-amber-500" },
-                { faculty: "Faculty of Law", cleared: 92, color: "bg-emerald-700" },
-              ].map((item) => (
-                <div key={item.faculty} className="space-y-1">
-                  <div className="flex justify-between text-xs font-semibold text-slate-700">
-                    <span>{item.faculty}</span>
-                    <span>{item.cleared}% completed</span>
-                  </div>
-                  <div className="h-2.5 w-full bg-slate-100 rounded-full overflow-hidden">
-                    <div className={`h-full rounded-full ${item.color}`} style={{ width: `${item.cleared}%` }} />
-                  </div>
-                </div>
-              ))}
+              {Object.keys(byFaculty).length === 0 && (
+                <p className="text-xs text-slate-400">No faculty data yet.</p>
+              )}
+              {Object.entries(byFaculty)
+                .sort(([, a], [, b]) => b - a)
+                .map(([faculty, count]) => {
+                  const percent = Math.round((count / (stats.total_students || 1)) * 100);
+                  return (
+                    <div key={faculty} className="space-y-1">
+                      <div className="flex justify-between text-xs font-semibold text-slate-700">
+                        <span>{faculty}</span>
+                        <span>{count} students ({percent}%)</span>
+                      </div>
+                      <div className="h-2.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                        <div className="h-full rounded-full bg-emerald-600" style={{ width: `${percent}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
             </div>
           </div>
         </div>

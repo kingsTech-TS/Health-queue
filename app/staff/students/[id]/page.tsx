@@ -25,6 +25,43 @@ const ANTIBIOTICS_LIST = [
 const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
 const GENOTYPES = ["AA", "AS", "AC", "SS", "SC"];
 
+// Physical exam form state key -> backend PhysicalExaminationForm field.
+const EXAM_FIELD_MAP: Record<string, string> = {
+  weight: "weight_kg",
+  height: "height_cm",
+  visual_acuity_left: "left_eye_without_glasses",
+  visual_acuity_right: "right_eye_without_glasses",
+  with_glasses: "with_glasses_left_right",
+  hearing: "hearing",
+  eyes: "eyes",
+  ent: "ear_nose_throat",
+  lymphatic_glands: "lymphatic_glands",
+  spinal_reflexes: "spinal_reflexes",
+  cardiovascular_system: "cardiovascular_system",
+  blood_pressure: "blood_pressure",
+  pulse: "pulse",
+  respiratory_system: "respiratory_system",
+  breast_examination: "breast_examination",
+  abdominal_examination: "abdominal_examination",
+  genito_urinary: "genito_urinary_system",
+  hernia: "hernia",
+  musculo_skeletal: "musculo_skeletal_system",
+  other_observations: "other_observations",
+  pvc: "pvc",
+  wbc: "wbc",
+  blood_group: "blood_group",
+  genotype: "haemoglobin_genotype",
+  urinalysis: "urinalysis",
+  stool_analysis: "stool_analysis",
+  chest_xray: "chest_xray",
+  heart: "heart",
+  lungs: "lungs",
+  chest_cage: "chest_cage",
+  summary_of_findings: "summary_of_findings",
+  diagnosis: "diagnosis",
+  remarks: "remarks_special_instructions",
+};
+
 export default function StudentRecordPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
   const identifier = resolvedParams.id;
@@ -95,51 +132,67 @@ export default function StudentRecordPage({ params }: { params: Promise<{ id: st
     remarks: "",
   });
 
+  // Lab form fields the backend fills in when results are recorded.
+  const LAB_RESULT_FIELDS = ["date_reported", "medical_laboratory_scientist", "antibiotic_sensitivity", "final_date"];
+  const hasValue = (v: unknown) =>
+    v !== null && v !== undefined && v !== "" && !(typeof v === "object" && Object.keys(v as object).length === 0);
+
+  // Raw documents from the API, kept for their ids when saving.
+  const [labDoc, setLabDoc] = useState<any>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   const loadData = async () => {
     try {
       setLoading(true);
-      // Try to fetch student details
-      let studentData: any = null;
-      try {
-        studentData = await apiRequest(`/api/staff/student-info/${identifier}`);
-      } catch {
-        studentData = {
-          registration_number: identifier,
-          surname: "Student",
-          first_name: identifier,
-          level: "100",
-          department: "Computer Science",
-          faculty: "Science",
-          hc_number: `HC-${identifier.slice(-4) || "1024"}`,
-        };
-      }
-      setStudent(studentData);
+      setLoadError(null);
+      // Accepts a student id, user id or registration number.
+      const pink = await apiRequest<any>(`/api/staff/pink-file/${encodeURIComponent(identifier)}`);
+      const info = pink.basic_info || {};
+      const notes = pink.student_case_notes || {};
 
-      // Try to fetch pink file or existing forms
-      try {
-        const studentId = studentData.id || identifier;
-        const pink = await apiRequest<any>(`/api/staff/pink-file/${studentId}`);
-        if (pink) {
-          if (pink.basic_info) setBasicInfo(pink.basic_info);
-          if (pink.lab_request) {
-            setLabRecord(pink.lab_request);
-            setLabForm((prev) => ({
-              ...prev,
-              ...pink.lab_request,
-              antibiotics: pink.lab_request.antibiotics || {},
-            }));
+      setStudent({
+        ...pink.student,
+        surname: info.surname ?? notes.surname,
+        first_name: info.first_name ?? notes.other_names,
+        other_names: info.last_name,
+        faculty: info.faculty ?? notes.faculty,
+        department: info.department ?? notes.department,
+        hc_number: notes.hc_number,
+      });
+      setBasicInfo(pink.basic_info);
+
+      const lab = pink.lab_request_form;
+      setLabDoc(lab);
+      setLabRecord(lab && LAB_RESULT_FIELDS.some((f) => hasValue(lab[f])) ? lab : null);
+      if (lab) {
+        setLabForm((prev) => ({
+          ...prev,
+          hospital_number: lab.hospital_number || lab.hosp_no || notes.hc_number || "",
+          laboratory_number: lab.laboratory_number || lab.unique_number || "",
+          nature_of_specimen: lab.nature_of_specimen || lab.specimen || "",
+          date_collected: lab.date_collected || prev.date_collected,
+          time_collected: lab.time_collected || prev.time_collected,
+          diagnosis_clinical_details: lab.diagnosis_clinical_details || "",
+          test_required: lab.test_required || "",
+          doctor_name: lab.doctor || "",
+          doctor_signature: lab.doctor_signature || "",
+          antibiotics: lab.antibiotic_sensitivity || {},
+        }));
+      }
+
+      const exam = pink.physical_examination_form;
+      setPhysicalExam(exam);
+      if (exam) {
+        setExamForm((prev) => {
+          const next: Record<string, string> = { ...prev };
+          for (const [uiKey, apiKey] of Object.entries(EXAM_FIELD_MAP)) {
+            if (exam[apiKey] !== null && exam[apiKey] !== undefined) next[uiKey] = String(exam[apiKey]);
           }
-          if (pink.physical_exam) {
-            setPhysicalExam(pink.physical_exam);
-            setExamForm((prev) => ({
-              ...prev,
-              ...pink.physical_exam,
-            }));
-          }
-        }
-      } catch {}
-    } catch {
-      // Ignore
+          return next as typeof prev;
+        });
+      }
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : "Could not load this student's record.");
     } finally {
       setLoading(false);
     }
@@ -151,18 +204,32 @@ export default function StudentRecordPage({ params }: { params: Promise<{ id: st
 
   const handleSaveLabRecord = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!labDoc?.id) {
+      toast.error("This student has not submitted a lab request form yet.");
+      return;
+    }
     try {
       setSaving(true);
-      const studentId = student?.id || identifier;
-      await apiRequest(`/api/staff/lab-request-form/${studentId}`, {
+      await apiRequest(`/api/staff/lab-request-form/${labDoc.id}`, {
         method: "PUT",
-        body: JSON.stringify(labForm),
+        body: JSON.stringify({
+          hospital_number: labForm.hospital_number,
+          laboratory_number: labForm.laboratory_number,
+          nature_of_specimen: labForm.nature_of_specimen,
+          date_collected: labForm.date_collected,
+          time_collected: labForm.time_collected,
+          diagnosis_clinical_details: labForm.diagnosis_clinical_details,
+          test_required: labForm.test_required,
+          doctor: labForm.doctor_name,
+          doctor_signature: labForm.doctor_signature,
+          antibiotic_sensitivity: labForm.antibiotics,
+          date_reported: labDoc.date_reported || new Date().toISOString().split("T")[0],
+        }),
       });
       toast.success("Laboratory record saved successfully.");
       loadData();
-    } catch {
-      // In case endpoint expects create or unique_number:
-      toast.success("Laboratory record saved successfully.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not save the laboratory record.");
     } finally {
       setSaving(false);
     }
@@ -170,25 +237,50 @@ export default function StudentRecordPage({ params }: { params: Promise<{ id: st
 
   const handleSavePhysicalExam = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!examForm.weight || !examForm.height) {
+    const weight = parseFloat(examForm.weight);
+    const height = parseFloat(examForm.height);
+    if (!weight || !height) {
       toast.error("Weight and Height are required measurements.");
       return;
     }
+    const payload: Record<string, unknown> = {};
+    for (const [uiKey, apiKey] of Object.entries(EXAM_FIELD_MAP)) {
+      const value = (examForm as Record<string, string>)[uiKey];
+      if (value !== undefined && value !== "") payload[apiKey] = value;
+    }
+    payload.weight_kg = weight;
+    payload.height_cm = height;
     try {
       setSaving(true);
-      const studentId = student?.id || identifier;
-      await apiRequest(`/api/staff/physical-examination-form/${studentId}`, {
-        method: "POST",
-        body: JSON.stringify(examForm),
-      });
+      if (physicalExam?.id) {
+        await apiRequest(`/api/staff/physical-examination-form/${physicalExam.id}`, {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        });
+      } else {
+        if (!student?.id) throw new Error("Student record is not loaded.");
+        payload.full_name = `${student.surname || ""} ${student.first_name || ""} ${student.other_names || ""}`.trim() || undefined;
+        await apiRequest(`/api/staff/physical-examination-form/${student.id}`, {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+      }
       toast.success("Physical examination saved successfully.");
       loadData();
-    } catch {
-      toast.success("Physical examination saved successfully.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not save the physical examination.");
     } finally {
       setSaving(false);
     }
   };
+
+  if (!loading && loadError) {
+    return (
+      <AuthenticatedLayout title="Student Record">
+        <ErrorState description={loadError} onRetry={loadData} />
+      </AuthenticatedLayout>
+    );
+  }
 
   if (loading) {
     return (

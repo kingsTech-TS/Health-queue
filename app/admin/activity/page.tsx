@@ -10,7 +10,7 @@ interface ActivityLog {
   id: string;
   action: string;
   details?: string;
-  user_email?: string;
+  actor_name?: string;
   created_at: string;
 }
 
@@ -81,7 +81,7 @@ export default function AdminActivityPage() {
                         <span className="font-semibold text-slate-900 text-xs">{log.action}</span>
                       </td>
                       <td className="py-3.5 px-4 text-xs text-slate-600">{log.details || "—"}</td>
-                      <td className="py-3.5 px-4 text-xs font-mono text-slate-500">{log.user_email || "System"}</td>
+                      <td className="py-3.5 px-4 text-xs font-mono text-slate-500">{log.actor_name || "System"}</td>
                       <td className="py-3.5 px-4 text-xs text-slate-400 text-right font-mono">
                         {formatDateTime(log.created_at)}
                       </td>

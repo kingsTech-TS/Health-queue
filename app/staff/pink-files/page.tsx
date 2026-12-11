@@ -6,6 +6,7 @@ import { apiRequest, formatDate } from "@/lib/utils";
 import { StatusBadge, TableSkeleton, EmptyState, Input, Button } from "@/components/ui/shared";
 import { Search, FileText, ChevronRight, Eye, Calendar, UserCheck } from "lucide-react";
 import Link from "next/link";
+import { toast } from "sonner";
 
 interface PinkFileItem {
   student_id: string;
@@ -28,32 +29,16 @@ export default function StaffPinkFilesPage() {
   const loadPinkFiles = async () => {
     try {
       setLoading(true);
-      // Try /api/admin/pink-files
       const res = await apiRequest<PinkFileItem[]>("/api/admin/pink-files");
-      setPinkFiles(res || []);
-    } catch {
-      // Fallback: fetch from students
-      try {
-        const students = await apiRequest<any[]>("/api/admin/students");
-        if (students && Array.isArray(students)) {
-          setPinkFiles(
-            students.map((s) => ({
-              student_id: s.id || s.registration_number,
-              registration_number: s.registration_number,
-              student_name: `${s.surname || ""} ${s.first_name || ""}`.trim() || s.email,
-              hc_number: s.hc_number,
-              level: s.level,
-              department: s.department,
-              faculty: s.faculty,
-              lab_status: s.lab_status || "Pending",
-              physical_exam_status: s.physical_exam_status || "Pending",
-              updated_at: s.updated_at,
-            }))
-          );
-        }
-      } catch {
-        setPinkFiles([]);
-      }
+      setPinkFiles(
+        (res || []).map((item) => ({
+          ...item,
+          hc_number: item.hc_number === "N/A" ? undefined : item.hc_number,
+        }))
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not load pink files.");
+      setPinkFiles([]);
     } finally {
       setLoading(false);
     }

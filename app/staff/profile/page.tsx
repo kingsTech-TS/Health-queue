@@ -69,7 +69,7 @@ export default function StaffProfilePage() {
     }
   };
 
-  const displayName = profile?.name || user?.email?.split("@")[0] || "Staff Member";
+  const displayName = profile?.full_name || user?.email?.split("@")[0] || "Staff Member";
 
   return (
     <AuthenticatedLayout title="Staff Profile">

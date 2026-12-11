@@ -15,11 +15,11 @@ import { toast } from "sonner";
 interface QueueEntry {
   id: string;
   queue_number: number;
-  student_name?: string;
-  matric_number?: string;
+  student_id: string;
+  name?: string;
+  reg_number?: string;
   hc_number?: string;
-  level?: string;
-  department?: string;
+  level?: number;
   status: "waiting" | "called" | "completed" | "missed";
   scheduled_time?: string;
   created_at?: string;
@@ -81,18 +81,9 @@ export default function StaffDashboardPage() {
           });
         }
       } catch {
-        // Fallback to queue status endpoint
-        try {
-          const queueData = await apiRequest<{ total_today?: number; waiting_count?: number; completed_count?: number; missed_count?: number }>(`/api/queues/status/${queueType}`);
-          if (queueData) {
-            setStats({
-              students_today: queueData.total_today || 0,
-              waiting: queueData.waiting_count || 0,
-              attended: queueData.completed_count || 0,
-              missed: queueData.missed_count || 0,
-            });
-          }
-        } catch {}
+        // No active session for this queue type (the API responds with an error).
+        setActiveSession(null);
+        setActiveQueue([]);
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to load dashboard data");
@@ -219,17 +210,17 @@ export default function StaffDashboardPage() {
                     <span className="bg-emerald-400/20 text-white text-[11px] font-semibold px-2 py-0.5 rounded-full border border-white/20">
                       NOW SERVING
                     </span>
-                    <span className="text-xs text-emerald-100">{currentCalled.department || "Student"}</span>
+                    <span className="text-xs text-emerald-100">{currentCalled.level ? `${currentCalled.level} Level` : "Student"}</span>
                   </div>
-                  <h3 className="text-xl font-bold mt-0.5">{currentCalled.student_name || "Enrolled Student"}</h3>
+                  <h3 className="text-xl font-bold mt-0.5">{currentCalled.name || "Enrolled Student"}</h3>
                   <p className="text-xs text-emerald-100">
-                    {currentCalled.hc_number ? `HC Number: ${currentCalled.hc_number}` : ""} {currentCalled.matric_number ? `• Matric: ${currentCalled.matric_number}` : ""}
+                    {currentCalled.hc_number ? `HC Number: ${currentCalled.hc_number}` : ""} {currentCalled.reg_number ? `• Reg: ${currentCalled.reg_number}` : ""}
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-2">
-                <Link href={`/staff/students/${currentCalled.matric_number || currentCalled.id}`}>
+                <Link href={`/staff/students/${currentCalled.student_id}`}>
                   <Button variant="secondary" size="md" className="bg-white text-emerald-800 border-none font-semibold hover:bg-emerald-50">
                     <Eye size={15} className="mr-1.5" />
                     Open Record
@@ -297,11 +288,11 @@ export default function StaffDashboardPage() {
                         #{String(item.queue_number).padStart(3, "0")}
                       </td>
                       <td className="py-3 px-4">
-                        <p className="font-semibold text-slate-800">{item.student_name || "Student"}</p>
-                        <p className="text-xs text-slate-400">{item.department || "Undergraduate"}</p>
+                        <p className="font-semibold text-slate-800">{item.name || "Student"}</p>
+                        <p className="text-xs text-slate-400">{item.level ? `${item.level} Level` : "Undergraduate"}</p>
                       </td>
                       <td className="py-3 px-4 text-xs font-mono">
-                        {item.hc_number || item.matric_number || "—"}
+                        {item.hc_number || item.reg_number || "—"}
                       </td>
                       <td className="py-3 px-4">
                         <StatusBadge
@@ -319,7 +310,7 @@ export default function StaffDashboardPage() {
                         </StatusBadge>
                       </td>
                       <td className="py-3 px-4 text-right">
-                        <Link href={`/staff/students/${item.matric_number || item.id}`}>
+                        <Link href={`/staff/students/${item.student_id}`}>
                           <Button variant="outline" size="sm">
                             Open
                           </Button>

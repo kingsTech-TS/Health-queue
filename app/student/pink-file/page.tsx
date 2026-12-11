@@ -25,7 +25,10 @@ export default function StudentPinkFilePage() {
 
   useEffect(() => { load(); }, []);
 
-  const p = data as Record<string, Record<string, unknown>> | null;
+  // /api/students/profile returns one flat object. Lab and physical exam
+  // contents are deliberately not exposed to students by the backend.
+  const basicInfo = data?.basic_info_submitted ? data : null;
+  const caseNotes = data?.case_notes_submitted ? data : null;
 
   return (
     <AuthenticatedLayout title="Pink File">
@@ -44,75 +47,44 @@ export default function StudentPinkFilePage() {
               <h2 className="text-base font-semibold text-slate-900">PINK FILE</h2>
             </div>
             <p className="text-sm text-slate-500">Health Center Medical Record — EKSU Health Services</p>
-            {Boolean(p?.case_notes?.hc_number) && (
+            {Boolean(caseNotes?.hc_number) && (
               <div className="mt-3">
-                <StatusBadge variant="success">HC: {String(p?.case_notes?.hc_number)}</StatusBadge>
+                <StatusBadge variant="success">HC: {String(caseNotes?.hc_number)}</StatusBadge>
               </div>
             )}
           </div>
 
           {/* Personal Info */}
-          {p?.basic_info && (
+          {basicInfo && (
             <Section title="Personal Information">
               <Grid items={[
-                { label: "Surname", value: p.basic_info.surname },
-                { label: "First Name", value: p.basic_info.first_name },
-                { label: "Last Name", value: p.basic_info.last_name },
-                { label: "Age", value: p.basic_info.age },
-                { label: "Date of Birth", value: formatDate(String(p.basic_info.date_of_birth ?? "")) },
-                { label: "Sex", value: p.basic_info.sex },
-                { label: "Marital Status", value: p.basic_info.marital_status },
-                { label: "Nationality", value: p.basic_info.nationality },
-                { label: "State of Origin", value: p.basic_info.state_of_origin },
-                { label: "Religion", value: p.basic_info.religion },
-                { label: "Phone", value: p.basic_info.phone_number },
-                { label: "Home Address", value: p.basic_info.home_address },
+                { label: "Surname", value: basicInfo.surname },
+                { label: "First Name", value: basicInfo.first_name },
+                { label: "Last Name", value: basicInfo.last_name },
+                { label: "Age", value: basicInfo.age },
+                { label: "Date of Birth", value: formatDate(String(basicInfo.date_of_birth ?? "")) },
+                { label: "Sex", value: basicInfo.sex },
+                { label: "Marital Status", value: basicInfo.marital_status },
+                { label: "Nationality", value: basicInfo.nationality },
+                { label: "State of Origin", value: basicInfo.state_of_origin },
+                { label: "Religion", value: basicInfo.religion },
+                { label: "Phone", value: basicInfo.phone_number },
+                { label: "Home Address", value: basicInfo.home_address },
               ]} />
             </Section>
           )}
 
           {/* Case Notes */}
-          {p?.case_notes && (
+          {caseNotes && (
             <Section title="Case Notes">
               <Grid items={[
-                { label: "HC Number", value: p.case_notes.hc_number },
-                { label: "Blood Group", value: p.case_notes.blood_group },
-                { label: "Genotype", value: p.case_notes.genotype },
-                { label: "Rhesus Factor", value: p.case_notes.rhesus_factor },
-                { label: "Blood Pressure", value: p.case_notes.bp },
-                { label: "Hepatitis B", value: p.case_notes.hepatitis_b },
-                { label: "Next of Kin", value: p.case_notes.next_of_kin },
-                { label: "Relationship", value: p.case_notes.relationship },
+                { label: "HC Number", value: caseNotes.hc_number },
+                { label: "Blood Group", value: caseNotes.blood_group },
+                { label: "Genotype", value: caseNotes.genotype },
               ]} />
             </Section>
           )}
 
-          {/* Lab */}
-          {p?.lab_request && (
-            <Section title="Laboratory Record">
-              <Grid items={[
-                { label: "Lab Number", value: (p.lab_request as Record<string, unknown>).laboratory_number },
-                { label: "Test Required", value: (p.lab_request as Record<string, unknown>).test_required },
-                { label: "Specimen", value: (p.lab_request as Record<string, unknown>).specimen },
-                { label: "Date", value: formatDate(String((p.lab_request as Record<string, unknown>).date ?? "")) },
-              ]} />
-            </Section>
-          )}
-
-          {/* Physical Exam */}
-          {p?.physical_exam && (
-            <Section title="Physical Examination">
-              <Grid items={[
-                { label: "Weight (kg)", value: (p.physical_exam as Record<string, unknown>).weight_kg },
-                { label: "Height (cm)", value: (p.physical_exam as Record<string, unknown>).height_cm },
-                { label: "Blood Pressure", value: (p.physical_exam as Record<string, unknown>).blood_pressure },
-                { label: "Pulse", value: (p.physical_exam as Record<string, unknown>).pulse },
-                { label: "Blood Group", value: (p.physical_exam as Record<string, unknown>).blood_group },
-                { label: "Genotype", value: (p.physical_exam as Record<string, unknown>).haemoglobin_genotype },
-                { label: "Diagnosis", value: (p.physical_exam as Record<string, unknown>).diagnosis },
-              ]} />
-            </Section>
-          )}
         </div>
       )}
     </AuthenticatedLayout>

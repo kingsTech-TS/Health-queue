@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { apiRequest } from "@/lib/utils";
+import { API_BASE_URL } from "@/lib/utils";
 
 export interface User {
   id: string;
@@ -32,7 +32,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const fetchMe = async (tok: string): Promise<User> => {
     const res = await fetch(
-      `${process.env.NEXT_PUBLIC_API_BASE_URL}/api/auth/me`,
+      `${API_BASE_URL}/api/auth/me`,
       { headers: { Authorization: `Bearer ${tok}` } }
     );
     if (!res.ok) throw new Error("Session expired");
@@ -58,7 +58,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = async (username: string, password: string) => {
     const formData = new URLSearchParams({ username, password });
     const res = await fetch(
-      `${process.env.NEXT_PUBLIC_API_BASE_URL}/api/auth/login`,
+      `${API_BASE_URL}/api/auth/login`,
       {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },

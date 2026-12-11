@@ -24,8 +24,9 @@ interface OnboardingStatus {
 }
 
 interface DashboardData {
-  student?: { level?: number; faculty?: string; department?: string; registration_number?: string };
-  case_notes?: { hc_number?: string };
+  student?: { level?: number; registration_number?: string };
+  basic_info?: { faculty?: string; department?: string } | null;
+  student_case_notes?: { submitted?: boolean; hc_number?: string };
   onboarding?: OnboardingStatus;
 }
 
@@ -86,8 +87,8 @@ export default function StudentDashboardPage() {
     setError(false);
     try {
       const [dash, onboarding] = await Promise.all([
-        apiRequest<DashboardData>("/api/students/dashboard").catch(() => ({})),
-        apiRequest<OnboardingStatus>("/api/students/onboarding-status").catch(() => ({})),
+        apiRequest<DashboardData>("/api/students/dashboard"),
+        apiRequest<OnboardingStatus>("/api/students/onboarding-status"),
       ]);
       setData({ ...(dash as DashboardData), onboarding: onboarding as OnboardingStatus });
     } catch {
@@ -135,8 +136,8 @@ export default function StudentDashboardPage() {
           {/* Stats */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
             <StatCard label="Level" value={data?.student?.level ?? "—"} sub="Academic level" />
-            <StatCard label="Faculty" value={data?.student?.faculty ?? "—"} sub="Your faculty" />
-            <StatCard label="HC Number" value={data?.case_notes?.hc_number ?? "Not assigned"} sub="Health center ID" variant={data?.case_notes?.hc_number ? "primary" : "default"} />
+            <StatCard label="Faculty" value={data?.basic_info?.faculty ?? "—"} sub="Your faculty" />
+            <StatCard label="HC Number" value={data?.student_case_notes?.hc_number ?? "Not assigned"} sub="Health center ID" variant={data?.student_case_notes?.hc_number ? "primary" : "default"} />
             <StatCard label="Status" value={data?.onboarding?.registration_complete ? "Complete" : "In Progress"} sub="Registration state" />
           </div>
 
@@ -152,7 +153,7 @@ export default function StudentDashboardPage() {
               <h2 className="text-base font-semibold text-slate-900">Quick Actions</h2>
               {[
                 { label: "Continue Registration", href: "/student/registration", show: !data?.onboarding?.registration_complete },
-                { label: "View Pink File", href: "/student/pink-file", show: !!data?.case_notes?.hc_number },
+                { label: "View Pink File", href: "/student/pink-file", show: !!data?.student_case_notes?.hc_number },
                 { label: "My Profile", href: "/student/profile", show: true },
                 { label: "Health Center Card", href: "/student/health-card", show: data?.onboarding?.registration_complete },
               ].filter(a => a.show).map((action) => (

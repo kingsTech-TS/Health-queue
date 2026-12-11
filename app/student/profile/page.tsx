@@ -25,11 +25,12 @@ export default function StudentProfilePage() {
 
   useEffect(() => { load(); }, []);
 
-  const p = profile as Record<string, Record<string, unknown>> | null;
-  const student = p?.student;
-  const user = p?.user;
-  const basicInfo = p?.basic_info;
-  const caseNotes = p?.case_notes;
+  // /api/students/profile returns one flat object; the sections below read from it.
+  const p = profile;
+  const student = p;
+  const user = p;
+  const basicInfo = p?.basic_info_submitted ? p : null;
+  const caseNotes = p;
 
   return (
     <AuthenticatedLayout title="My Profile">

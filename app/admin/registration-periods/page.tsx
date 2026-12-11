@@ -2,25 +2,31 @@
 
 import { AuthenticatedLayout } from "@/components/layout/AppLayout";
 import { useEffect, useState } from "react";
-import { apiRequest, formatDate } from "@/lib/utils";
+import { apiRequest, formatDate, formatTime, parseServerDate } from "@/lib/utils";
 import {
   StatusBadge, TableSkeleton, EmptyState, Input,
-  Button, Modal, FormField, ConfirmDialog
+  Button, Modal, FormField, ConfirmDialog, Select
 } from "@/components/ui/shared";
 import { CalendarDays, Plus, Edit2, Trash2, CheckCircle2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 
+// Mirrors the backend RegistrationPeriod: one period per student level,
+// bounded by full start/end datetimes (stored as UTC).
 interface RegistrationPeriod {
   id: string;
-  name: string;
+  level: number;
   start_date: string;
   end_date: string;
-  start_time: string;
-  end_time: string;
   is_active: boolean;
-  academic_session?: string;
-  description?: string;
 }
+
+const LEVELS = [100, 200, 300, 400, 500, 600];
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const toLocalDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const toLocalTime = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+// Local date + time inputs -> UTC ISO string for the API.
+const toApiDateTime = (date: string, time: string) => new Date(`${date}T${time}`).toISOString();
 
 export default function RegistrationPeriodsPage() {
   const [periods, setPeriods] = useState<RegistrationPeriod[]>([]);
@@ -30,7 +36,7 @@ export default function RegistrationPeriodsPage() {
   const [editingPeriod, setEditingPeriod] = useState<RegistrationPeriod | null>(null);
 
   const [form, setForm] = useState({
-    name: "",
+    level: "100",
     start_date: "",
     end_date: "",
     start_time: "08:00",
@@ -59,9 +65,9 @@ export default function RegistrationPeriodsPage() {
   const openCreateModal = () => {
     setEditingPeriod(null);
     setForm({
-      name: "",
-      start_date: new Date().toISOString().split("T")[0],
-      end_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
+      level: "100",
+      start_date: toLocalDate(new Date()),
+      end_date: toLocalDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)),
       start_time: "08:00",
       end_time: "16:00",
     });
@@ -70,30 +76,41 @@ export default function RegistrationPeriodsPage() {
 
   const openEditModal = (period: RegistrationPeriod) => {
     setEditingPeriod(period);
+    const start = parseServerDate(period.start_date) ?? new Date();
+    const end = parseServerDate(period.end_date) ?? new Date();
     setForm({
-      name: period.name,
-      start_date: period.start_date,
-      end_date: period.end_date,
-      start_time: period.start_time || "08:00",
-      end_time: period.end_time || "16:00",
+      level: String(period.level),
+      start_date: toLocalDate(start),
+      end_date: toLocalDate(end),
+      start_time: toLocalTime(start),
+      end_time: toLocalTime(end),
     });
     setModalOpen(true);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const payload = {
+      level: Number(form.level),
+      start_date: toApiDateTime(form.start_date, form.start_time),
+      end_date: toApiDateTime(form.end_date, form.end_time),
+    };
+    if (new Date(payload.end_date) <= new Date(payload.start_date)) {
+      toast.error("The period must close after it opens.");
+      return;
+    }
     try {
       setSubmitting(true);
       if (editingPeriod) {
         await apiRequest(`/api/admin/registration-period/${editingPeriod.id}`, {
           method: "PUT",
-          body: JSON.stringify(form),
+          body: JSON.stringify(payload),
         });
         toast.success("Registration period updated successfully!");
       } else {
         await apiRequest("/api/admin/registration-period", {
           method: "POST",
-          body: JSON.stringify(form),
+          body: JSON.stringify(payload),
         });
         toast.success("Registration period created successfully!");
       }
@@ -183,10 +200,10 @@ export default function RegistrationPeriodsPage() {
               <table className="w-full text-left text-sm text-slate-600">
                 <thead>
                   <tr className="bg-slate-50/70 border-b border-slate-200 text-xs font-semibold uppercase text-slate-500 tracking-wider">
-                    <th className="py-3 px-4">Period Name</th>
+                    <th className="py-3 px-4">Level</th>
                     <th className="py-3 px-4">Start Date</th>
                     <th className="py-3 px-4">End Date</th>
-                    <th className="py-3 px-4">Operating Hours</th>
+                    <th className="py-3 px-4">Opens – Closes</th>
                     <th className="py-3 px-4">Status</th>
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
@@ -195,13 +212,12 @@ export default function RegistrationPeriodsPage() {
                   {periods.map((p) => (
                     <tr key={p.id} className="hover:bg-slate-50 transition">
                       <td className="py-3.5 px-4">
-                        <p className="font-semibold text-slate-900">{p.name}</p>
-                        <p className="text-[11px] text-slate-400">{p.academic_session || "Current Session"}</p>
+                        <p className="font-semibold text-slate-900">{p.level} Level</p>
                       </td>
                       <td className="py-3.5 px-4 text-xs font-mono">{formatDate(p.start_date)}</td>
                       <td className="py-3.5 px-4 text-xs font-mono">{formatDate(p.end_date)}</td>
                       <td className="py-3.5 px-4 text-xs text-slate-500 font-mono">
-                        {p.start_time || "08:00"} - {p.end_time || "16:00"}
+                        {formatTime(p.start_date)} – {formatTime(p.end_date)}
                       </td>
                       <td className="py-3.5 px-4">
                         <StatusBadge variant={p.is_active ? "success" : "muted"}>
@@ -257,13 +273,16 @@ export default function RegistrationPeriodsPage() {
           title={editingPeriod ? "Edit Registration Period" : "Create Registration Period"}
         >
           <form onSubmit={handleSubmit} className="space-y-4">
-            <FormField label="Period Name" required>
-              <Input
-                placeholder="e.g. 2026/2027 Freshers Health Screening"
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
+            <FormField label="Student Level" required>
+              <Select
+                value={form.level}
+                onChange={(e) => setForm({ ...form, level: e.target.value })}
                 required
-              />
+              >
+                {LEVELS.map((lvl) => (
+                  <option key={lvl} value={lvl}>{lvl} Level</option>
+                ))}
+              </Select>
             </FormField>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -287,7 +306,7 @@ export default function RegistrationPeriodsPage() {
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <FormField label="Daily Start Time" required>
+              <FormField label="Opening Time (on start date)" required>
                 <Input
                   type="time"
                   value={form.start_time}
@@ -296,7 +315,7 @@ export default function RegistrationPeriodsPage() {
                 />
               </FormField>
 
-              <FormField label="Daily End Time" required>
+              <FormField label="Closing Time (on end date)" required>
                 <Input
                   type="time"
                   value={form.end_time}
@@ -323,7 +342,7 @@ export default function RegistrationPeriodsPage() {
           onClose={() => setDeleteTarget(null)}
           onConfirm={handleDelete}
           title="Delete Registration Period"
-          description={`Are you sure you want to remove '${deleteTarget?.name}'? Active registrations scheduled in this timeframe may be affected.`}
+          description={`Are you sure you want to remove the ${deleteTarget?.level} Level period? Active registrations scheduled in this timeframe may be affected.`}
           confirmLabel="Delete Period"
           loading={deleting}
         />
